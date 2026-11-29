@@ -55,12 +55,12 @@ jobs:
           if (!(Test-Path -LiteralPath $compiler)) { choco install innosetup --yes --no-progress; $compiler = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" }
           & $compiler installer/PCRemote.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-FileHash dist/Elleson-Connect-Host-Setup-2.3.10.exe -Algorithm SHA256
+          Get-FileHash dist/Elleson-Connect-Host-Setup-2.3.11.exe -Algorithm SHA256
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && !inputs.publish_release
         with:
-          name: Elleson-Connect-Windows-Host-2.3.10
-          path: dist/Elleson-Connect-Host-Setup-2.3.10.exe
+          name: Elleson-Connect-Windows-Host-2.3.11
+          path: dist/Elleson-Connect-Host-Setup-2.3.11.exe
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4
@@ -68,7 +68,7 @@ jobs:
         # copy only for manually requested debugging builds.
         if: github.event_name == 'workflow_dispatch' && !inputs.publish_release
         with:
-          name: Elleson-Connect-Windows-Host-Package-2.3.10
+          name: Elleson-Connect-Windows-Host-Package-2.3.11
           path: dist/host-package/
           if-no-files-found: error
           retention-days: 1
@@ -79,17 +79,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          gh release view v2.3.10-preview
-          if ($LASTEXITCODE -ne 0) { gh release create v2.3.10-preview --draft --prerelease --target $env:GITHUB_SHA --title "Elleson Connect 2.3.10 Personal Preview" --notes-file docs/RELEASE-2.3.10.md }
+          gh release view v2.3.11-preview
+          if ($LASTEXITCODE -ne 0) { gh release create v2.3.11-preview --draft --prerelease --target $env:GITHUB_SHA --title "Elleson Connect 2.3.11 Personal Preview" --notes-file docs/RELEASE-2.3.11.md }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $draft = gh release view v2.3.10-preview --json isDraft --jq .isDraft
+          $draft = gh release view v2.3.11-preview --json isDraft --jq .isDraft
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($draft -eq 'true') {
-            gh release upload v2.3.10-preview dist/Elleson-Connect-Host-Setup-2.3.10.exe --clobber
+            gh release upload v2.3.11-preview dist/Elleson-Connect-Host-Setup-2.3.11.exe --clobber
           } else {
-            $preview = gh release view v2.3.10-preview --json isPrerelease --jq .isPrerelease
+            $preview = gh release view v2.3.11-preview --json isPrerelease --jq .isPrerelease
             if ($LASTEXITCODE -ne 0 -or $preview -ne 'true') { throw 'Only a personal preview can receive a missing companion installer.' }
             # Append a missing Windows companion; never overwrite a published asset.
-            gh release upload v2.3.10-preview dist/Elleson-Connect-Host-Setup-2.3.10.exe
+            gh release upload v2.3.11-preview dist/Elleson-Connect-Host-Setup-2.3.11.exe
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

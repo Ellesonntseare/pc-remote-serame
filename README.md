@@ -1,6 +1,6 @@
 # Elleson Connect
 
-Current version: **2.3.10** for Windows and Android. One Elleson Connect app includes all phone and PC features, automatic fingerprint sign-in and resizable mouse controls. See [2.3.10 release notes](docs/RELEASE-2.3.10.md).
+Current version: **2.3.11** for Windows and Android. One Elleson Connect app includes all phone and PC features, automatic fingerprint sign-in and resizable mouse controls. See [2.3.11 release notes](docs/RELEASE-2.3.11.md).
 
 Your devices, together. Version **2.2.0** introduces the Elleson Connect identity across Android, Windows and the web, with a new EC icon family and the included **Elleson Keyboard**. Install it over your existing personal app to keep your settings and paired devices. See [branding and upgrade compatibility](docs/BRANDING.md).
 

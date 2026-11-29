@@ -53,7 +53,7 @@ jobs:
           grep -q 'Signer #1 certificate SHA-256 digest: 1803b0080ad05d54df52de3a61fa4a9978244ca51e9df842d0303d42636c11eb' apk-signature.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > apk-metadata.txt
           grep -q "application-label:'Elleson Connect'" apk-metadata.txt
-          grep -q "name='za.co.pcremote.controller' versionCode='33' versionName='2.3.10'" apk-metadata.txt
+          grep -q "name='za.co.pcremote.controller' versionCode='34' versionName='2.3.11'" apk-metadata.txt
           ! grep -q 'application-debuggable' apk-metadata.txt
           for permission in CAMERA RECORD_AUDIO REQUEST_INSTALL_PACKAGES FOREGROUND_SERVICE_MEDIA_PROJECTION FOREGROUND_SERVICE_DATA_SYNC; do grep -q "android.permission.$permission" apk-metadata.txt; done
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml > apk-manifest.txt
@@ -75,8 +75,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v2.3.10-preview || gh release create v2.3.10-preview --draft --prerelease --target "$GITHUB_SHA" --title "Elleson Connect 2.3.10 Personal Preview" --notes-file docs/RELEASE-2.3.10.md
-          test "$(gh release view v2.3.10-preview --json isDraft --jq .isDraft)" = true
-          cp android/build/outputs/apk/release/android-release.apk Elleson-Connect-Android-2.3.10.apk
-          tar -czf android-test-results-2.3.10.tar.gz android/build/test-results/testReleaseUnitTest
-          gh release upload v2.3.10-preview Elleson-Connect-Android-2.3.10.apk apk-signature.txt apk-metadata.txt apk-manifest.txt android-test-results-2.3.10.tar.gz --clobber
+          gh release view v2.3.11-preview || gh release create v2.3.11-preview --draft --prerelease --target "$GITHUB_SHA" --title "Elleson Connect 2.3.11 Personal Preview" --notes-file docs/RELEASE-2.3.11.md
+          test "$(gh release view v2.3.11-preview --json isDraft --jq .isDraft)" = true
+          cp android/build/outputs/apk/release/android-release.apk Elleson-Connect-Android-2.3.11.apk
+          tar -czf android-test-results-2.3.11.tar.gz android/build/test-results/testReleaseUnitTest
+          gh release upload v2.3.11-preview Elleson-Connect-Android-2.3.11.apk apk-signature.txt apk-metadata.txt apk-manifest.txt android-test-results-2.3.11.tar.gz --clobber
