@@ -27,6 +27,11 @@ class ScreenShareService : Service() {
     companion object {
         const val STOP = "za.co.pcremote.controller.STOP_SHARING"
         const val STOP_CONTROL = "za.co.pcremote.controller.STOP_CONTROL"
+        private const val MAX_FRAME_EDGE = 1920
+        private const val MAX_FRAME_PIXELS = 2_073_600
+        private const val MAX_JPEG_BYTES = 1024 * 1024
+        private const val MAX_QUEUED_BYTES = 256 * 1024
+        private const val FRAME_INTERVAL_MS = 100L
         @Volatile var events: ((JSONObject) -> Unit)? = null
         @Volatile var previewEnabled = true
         @Volatile private var live: ScreenShareService? = null
@@ -51,6 +56,7 @@ class ScreenShareService : Service() {
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
     private var pixels = ByteArray(0)
+    private val jpegBuffer = ByteArrayOutputStream(256 * 1024)
     private var cropped: Bitmap? = null
     private var imageWidth = 0
     private var imageHeight = 0
@@ -62,12 +68,11 @@ class ScreenShareService : Service() {
     private var consent: Intent? = null
     private var consentCode = 0
     private var projectionCallback: MediaProjection.Callback? = null
-    private val controlPolicy = PhoneControlPolicy { SystemClock.elapsedRealtime() }
+    private val controlPolicy = PhoneControlPolicy()
     private var pendingControlId: String? = null
     private var controlId: String? = null
     private var resumeProof=""
     private var resumeClientKey=""
-    private var resumeUntil=0L
     private var pendingClientKey=""
     private var controlBusy = false
     @Volatile private var captureGeneration = 0
@@ -87,18 +92,26 @@ class ScreenShareService : Service() {
     private fun updateNotification() { if (!ending) getSystemService(NotificationManager::class.java).notify(104,notification()) }
     private fun endControl(notifyServer: Boolean = true, keepResume:Boolean=false) {
         PhoneControlService.instance?.releaseInput()
-        if(!keepResume){resumeProof="";resumeClientKey="";resumeUntil=0}
+        if(!keepResume){resumeProof="";resumeClientKey=""}
         pendingControlId=null;controlId=null;controlPolicy.revoke();controlBusy=false
         if(notifyServer)socket?.send("{\"type\":\"control-stop\"}")
         emit(JSONObject().put("type","control-state").put("state","off"));updateNotification()
     }
-    private fun respond(id: String, allow: Boolean, resuming:Boolean=false) {
+    private fun respond(id: String, allow: Boolean) {
         if (ending || pendingControlId != id || display == null) return
         val approved=allow && PhoneControlService.instance != null
         pendingControlId=null
-        val duration=if(resuming)(resumeUntil-SystemClock.elapsedRealtime()).coerceIn(1,600000)else 600000L
-        if(approved){controlId=id;controlPolicy.grant(id,duration);resumeUntil=SystemClock.elapsedRealtime()+duration;resumeClientKey=pendingClientKey;resumeProof=java.util.UUID.randomUUID().toString().replace("-","");main.postDelayed({ if(controlId==id)endControl() },duration)}
-        socket?.send(JSONObject().put("type","control-response").put("id",id).put("approved",approved).put("expiresIn",duration).apply{if(approved&&resumeClientKey.isNotEmpty())put("resumeProof",resumeProof)}.toString());updateNotification()
+        if (approved) {
+            controlId = id
+            controlPolicy.grant(id)
+            resumeClientKey = pendingClientKey
+            resumeProof = java.util.UUID.randomUUID().toString().replace("-", "")
+        }
+        socket?.send(JSONObject().put("type", "control-response").put("id", id)
+            .put("approved", approved).put("whileSharing", true).apply {
+                if (approved && resumeClientKey.isNotEmpty()) put("resumeProof", resumeProof)
+            }.toString())
+        updateNotification()
     }
     private fun controlMessage(value: JSONObject) {
         when(value.optString("type")) {
@@ -107,7 +120,7 @@ class ScreenShareService : Service() {
                 pendingControlId=id;pendingClientKey=value.optString("clientKey").takeIf{Regex("^[a-f0-9]{32}$").matches(it)}?:""
                 val proof=value.optString("resumeProof")
                 if(proof.isNotEmpty()){
-                    if(proof==resumeProof&&pendingClientKey==resumeClientKey&&resumeUntil>SystemClock.elapsedRealtime())respond(id,true,true)else respond(id,false)
+                    if(proof==resumeProof&&pendingClientKey==resumeClientKey&&resumeClientKey.isNotEmpty())respond(id,true)else respond(id,false)
                 }else{updateNotification();emit(value);main.postDelayed({if(pendingControlId==id){respond(id,false);endControl(false)}},120000)}
             }
             "control-state" -> {if(value.optString("state")!="active"||value.optString("id")!=controlId)endControl(false,value.optBoolean("reconnect")) else emit(value)}
@@ -216,8 +229,11 @@ class ScreenShareService : Service() {
     }
     private fun dimensions(width: Int, height: Int): Pair<Int, Int> {
         require(width > 0 && height > 0)
-        val scale = min(1.0, 960.0 / max(width, height))
-        return max(2, (width * scale).roundToInt() / 2 * 2) to max(2, (height * scale).roundToInt() / 2 * 2)
+        // Match both dimension limits enforced by the host's JPEG relay.
+        val edgeScale = MAX_FRAME_EDGE.toDouble() / max(width, height)
+        val pixelScale = sqrt(MAX_FRAME_PIXELS / (width.toDouble() * height))
+        val scale = minOf(1.0, edgeScale, pixelScale)
+        return max(2, (width * scale).toInt() / 2 * 2) to max(2, (height * scale).toInt() / 2 * 2)
     }
     private fun configureReader(width: Int, height: Int) {
         main.post { PhoneControlService.instance?.releaseInput() }
@@ -234,24 +250,57 @@ class ScreenShareService : Service() {
             configureReader(width, height); display?.resize(imageWidth, imageHeight, resources.displayMetrics.densityDpi); display?.surface = reader!!.surface
         } catch (_: Exception) { finish("Screen size changed. Start sharing again.") }
     }
+    private fun encodeFrame(bitmap: Bitmap, queuedBytes: Long): ByteArray? {
+        val preferredQuality = if (queuedBytes == 0L) 88 else 80
+        for (quality in listOf(preferredQuality, 72, 55)) {
+            jpegBuffer.reset()
+            if (bitmap.compress(Bitmap.CompressFormat.JPEG, quality, jpegBuffer) &&
+                jpegBuffer.size() <= MAX_JPEG_BYTES) {
+                return jpegBuffer.toByteArray()
+            }
+        }
+        return null
+    }
+
     private fun readFrame(capture: ImageReader) {
         val image = try { capture.acquireLatestImage() } catch (_: Exception) { null } ?: return
         image.use {
-            if (ending || !networkReady || socket == null || socket!!.queueSize() > 256 * 1024 || SystemClock.elapsedRealtime() - lastFrame < 100) return
+            val channel = socket ?: return
+            val now = SystemClock.elapsedRealtime()
+            val queuedBytes = channel.queueSize()
+            if (ending || !networkReady || queuedBytes > MAX_QUEUED_BYTES || now - lastFrame < FRAME_INTERVAL_MS) return
+            if (capture !== reader) return
             try {
-                lastFrame = SystemClock.elapsedRealtime()
-                val plane = image.planes[0]; if (plane.pixelStride != 4) return
+                lastFrame = now
+                val plane = image.planes[0]
+                if (plane.pixelStride != 4) return
                 val rowBytes = imageWidth * 4
-                if (pixels.size != rowBytes * imageHeight) pixels = ByteArray(rowBytes * imageHeight)
-                for (row in 0 until imageHeight) { plane.buffer.position(row * plane.rowStride); plane.buffer.get(pixels, row * rowBytes, rowBytes) }
-                if (cropped?.width != imageWidth || cropped?.height != imageHeight) { cropped?.recycle(); cropped = Bitmap.createBitmap(imageWidth, imageHeight, Bitmap.Config.ARGB_8888) }
-                cropped!!.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(pixels))
-                val bytes = ByteArrayOutputStream().use { output -> cropped!!.compress(Bitmap.CompressFormat.JPEG, 65, output); output.toByteArray() }
-                if (bytes.size > 1024 * 1024) return
-                val channel=socket?:return
-                if (!channel.send(bytes.toByteString())) { main.post{lost(channel,0)}; return }
+                if (cropped?.width != imageWidth || cropped?.height != imageHeight) {
+                    cropped?.recycle()
+                    cropped = Bitmap.createBitmap(imageWidth, imageHeight, Bitmap.Config.ARGB_8888)
+                }
+                val bitmap = cropped ?: return
+                val buffer = plane.buffer
+                if (plane.rowStride == rowBytes) {
+                    bitmap.copyPixelsFromBuffer(buffer)
+                } else {
+                    if (pixels.size != rowBytes * imageHeight) pixels = ByteArray(rowBytes * imageHeight)
+                    for (row in 0 until imageHeight) {
+                        buffer.position(row * plane.rowStride)
+                        buffer.get(pixels, row * rowBytes, rowBytes)
+                    }
+                    bitmap.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(pixels))
+                }
+                val bytes = encodeFrame(bitmap, queuedBytes) ?: return
+                if (channel !== socket || !networkReady || ending) return
+                if (!channel.send(bytes.toByteString())) { main.post { lost(channel, 0) }; return }
                 framesSent++
-                if (previewEnabled && SystemClock.elapsedRealtime() - lastPreview >= 1000) { lastPreview = SystemClock.elapsedRealtime(); emit(JSONObject().put("type", "frame").put("data", Base64.encodeToString(bytes, Base64.NO_WRAP)).put("width", imageWidth).put("height", imageHeight)) }
+                if (previewEnabled && now - lastPreview >= 1000) {
+                    lastPreview = now
+                    emit(JSONObject().put("type", "frame")
+                        .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                        .put("width", imageWidth).put("height", imageHeight))
+                }
             } catch (_: Exception) { finish("Phone capture stopped. Start sharing again.") }
         }
     }

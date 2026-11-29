@@ -22,10 +22,18 @@ internal static class Program
     private static int frameBudget, jpegQuality, refreshRequested, requestedScale, requestedFps;
     private static volatile bool regions, cursorEmbedded;
     private static Rectangle primary;
+    private static string? selectedDisplay;
+    private static Screen? SelectedScreen() => string.IsNullOrEmpty(selectedDisplay) ? Screen.PrimaryScreen : Screen.AllScreens.FirstOrDefault(screen => screen.DeviceName == selectedDisplay);
 
     [STAThread]
     private static void Main(string[] args)
     {
+        if(args.Length==1&&args[0]=="--monitors")
+        {
+            Native.SetProcessDPIAware();
+            Console.WriteLine(JsonSerializer.Serialize(new { monitors=Screen.AllScreens.Select((screen,index)=>new {id=screen.DeviceName,name="Monitor "+(index+1),primary=screen.Primary,x=screen.Bounds.X,y=screen.Bounds.Y,width=screen.Bounds.Width,height=screen.Bounds.Height}) }));
+            return;
+        }
         if(args.Length==1&&args[0]=="--phone-handoff"){PhoneHandoff.Run();return;}
         if(args.Length==1&&args[0]=="--second-screen"){SecondScreen.Run();return;}
         if(args.Length==1&&args[0]=="--second-screen-probe"){SecondScreen.Probe();return;}
@@ -103,7 +111,8 @@ internal static class Program
         try
         {
             Native.SetProcessDPIAware();
-            primary = Screen.PrimaryScreen?.Bounds ?? throw new InvalidOperationException("No active desktop monitor");
+            selectedDisplay = Environment.GetEnvironmentVariable("PCR_MONITOR");
+            primary = SelectedScreen()?.Bounds ?? throw new InvalidOperationException("Selected monitor is disconnected. Choose an available monitor.");
             if (primary.Width <= 0 || primary.Height <= 0) throw new InvalidOperationException("Invalid monitor size");
             if(maxWidth>0)scale=Math.Round(Math.Max(.25,Math.Min(scale,maxWidth/(double)primary.Width))*100)/100;
             int outW = Math.Max(1, (int)Math.Round(primary.Width * scale));
@@ -157,7 +166,7 @@ internal static class Program
                         outW=nextW;outH=nextH;outputSurface.Resize(outW,outH);wasRegions=false;
                         Send(stdout,1,JsonSerializer.SerializeToUtf8Bytes(new {w=primary.Width,h=primary.Height,encodedW=outW,encodedH=outH,scale=percent/100.0,fps=targetFps}));
                     }
-                    if (Screen.PrimaryScreen?.Bounds != primary)
+                    if (SelectedScreen()?.Bounds != primary)
                     {
                         Console.Error.WriteLine("Monitor dimensions changed; reconnecting the screen.");
                         break;

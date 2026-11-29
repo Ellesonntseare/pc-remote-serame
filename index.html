@@ -195,6 +195,10 @@ html.appBooting .app{visibility:hidden}html.appBooting #pairGate{visibility:hidd
 <link rel="stylesheet" href="/navigation-bar.css">
 <script src="/navigation-bar.js" defer></script>
 <script src="/connection-health.js" defer></script>
+<link rel="stylesheet" href="/connect-improvements.css">
+<script src="/connect-improvements.js" defer></script>
+<link rel="stylesheet" href="/connect-workspace.css">
+<script src="/connect-workspace.js" defer></script>
 </head>
 <body>
 <div id="appBoot" role="status" aria-live="polite"><span aria-hidden="true"></span>Connecting to your workspace…</div>
@@ -449,13 +453,14 @@ async function rsRun(){
     const r=await fetch('/api/screen?p='+QN[rs.qi]+'&regions=1'+(window.PCRRemoteVideo?.active?'&controlOnly=1':'')+(autoWidth?'&maxWidth='+autoWidth:''),{headers:{'X-PCR':'1'},signal:ab.signal});
     if(rs.ab!==ab||!rs.on){await r.body?.cancel();return;}
     if(!r.ok){const d=await r.json().catch(()=>({}));msg(d.error||'Screen unavailable');$('rsst').textContent=d.error||'Screen unavailable';rsPauseLive('Screen unavailable. Reopen the screen, select a PC field, then tap New field.');return rsClose();}
+    window.PCRMonitorCompatibility=r.headers.get('X-PCR-Monitor-Compatibility')==='1';if(window.PCRMonitorCompatibility&&window.PCRRemoteVideo?.active)window.PCRRemoteVideo.stop();
     const rd=r.body.getReader(),packets=new window.PCRPacketReader();let frameId=null;
     for(;;){
       const{done,value}=await rd.read();if(done||rs.ab!==ab||!rs.on)break;
       packets.feed(value,(t,p)=>{
         if(t===1){rs.m=JSON.parse(new TextDecoder().decode(p));window.PCRScreenTools?.metadata();window.PCRInputTransport?.start();rsScheduleLive();}
         else if(t===3)frameId=JSON.parse(new TextDecoder().decode(p)).id;
-        else if(t===0||t===5){if(t===0)window.PCRCursor?.reset();rsFrame(p,frameId,ab,t);frameId=null;}
+        else if(t===0||t===5){window.dispatchEvent(new CustomEvent('pcr:screen-traffic',{detail:{bytes:p.byteLength,frame:true}}));if(t===0)window.PCRCursor?.reset();rsFrame(p,frameId,ab,t);frameId=null;}
         else if(t===6){const state=JSON.parse(new TextDecoder().decode(p));window.PCRCursor?.report(state);window.PCRPrecisionLens?.report(state);if(screenRenderer.base!==null)window.PCRScreenTools?.frame();}
       });
     }

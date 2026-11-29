@@ -14,13 +14,14 @@ function createAccountWorkspace({file=':memory:',now=Date.now}={}){
     CREATE INDEX IF NOT EXISTS workspace_event_type ON workspace_events(account,type,seq DESC);
     CREATE VIRTUAL TABLE IF NOT EXISTS workspace_event_search USING fts5(label,text,content='workspace_events',content_rowid='seq');
     CREATE TRIGGER IF NOT EXISTS workspace_event_insert AFTER INSERT ON workspace_events BEGIN INSERT INTO workspace_event_search(rowid,label,text) VALUES(new.seq,new.label,new.text); END;
+    CREATE TRIGGER IF NOT EXISTS workspace_event_delete AFTER DELETE ON workspace_events BEGIN INSERT INTO workspace_event_search(workspace_event_search,rowid,label,text) VALUES('delete',old.seq,old.label,old.text); END;
     PRAGMA user_version=1;`);
   const prepare=sql=>db.prepare(sql);
   const ensure=prepare('INSERT OR IGNORE INTO workspace_accounts(account) VALUES(?)');
   const info=prepare('SELECT revision,event_count AS eventCount,last_event AS historyRevision FROM workspace_accounts WHERE account=?');
   const add=prepare('INSERT OR IGNORE INTO workspace_events(account,id,time,type,action,label,device,payload,text) VALUES(?,?,?,?,?,?,?,?,?)');
   const eventById=prepare('SELECT seq,id,time,type,action,label,device,payload,text FROM workspace_events WHERE account=? AND id=?');
-  const bumpEvent=prepare('UPDATE workspace_accounts SET event_count=event_count+1,last_event=? WHERE account=?');
+  const bumpEvent=prepare('UPDATE workspace_accounts SET event_count=event_count+1,last_event=MAX(last_event+1,?) WHERE account=?');
   const bump=prepare('UPDATE workspace_accounts SET revision=revision+1 WHERE account=?');
   const set=prepare('INSERT INTO workspace_values(account,key,value,revision) VALUES(?,?,?,?) ON CONFLICT(account,key) DO UPDATE SET value=excluded.value,revision=excluded.revision');
   const values=prepare('SELECT key,value,revision FROM workspace_values WHERE account=? AND revision>? ORDER BY revision,key');
@@ -50,11 +51,16 @@ function createAccountWorkspace({file=':memory:',now=Date.now}={}){
     return{...metadata(scope),events:rows.map(row=>decode(row)),next:hasMore?rows.at(-1).seq:null};
   }
   function read(scope,{after=0}={}){account(scope);const meta=metadata(scope),result={};for(const row of values.all(scope,Number.isSafeInteger(after)&&after>=0?after:0))result[row.key]={value:JSON.parse(row.value),revision:row.revision};return{...meta,values:result};}
+  function clearClipboardHistory(scope){
+    account(scope);
+    const result=transaction(()=>{ensure.run(scope);const count=prepare("DELETE FROM workspace_events WHERE account=? AND type='clipboard'").run(scope).changes;prepare('UPDATE workspace_accounts SET event_count=(SELECT COUNT(*) FROM workspace_events WHERE account=?),last_event=last_event+1,revision=revision+1 WHERE account=?').run(scope,scope);return count;});
+    notify(scope);return result;
+  }
   function patch(scope,changes,{expected}={}){
     account(scope);if(!changes||typeof changes!=='object'||Array.isArray(changes)||Object.keys(changes).length>60)throw Error('Invalid workspace changes.');
     const entries=[];for(const [key,value]of Object.entries(changes)){if(['__proto__','constructor','prototype'].includes(key)||!/^[a-zA-Z0-9_.:-]{1,100}$/.test(key))throw Error('Invalid workspace key.');const encoded=JSON.stringify(value);if(typeof encoded!=='string'||Buffer.byteLength(encoded)>256*1024)throw Error('Workspace item is too large.');entries.push([key,encoded]);}
     const before=metadata(scope);const result=transaction(()=>{ensure.run(scope);const changed=entries.filter(([key,value])=>current.get(scope,key)?.value!==value);const conflicts={};for(const [key]of changed){const row=current.get(scope,key);if(expected&&Object.hasOwn(expected,key)&&expected[key]!==Number(row?.revision||0))conflicts[key]=row?{value:JSON.parse(row.value),revision:row.revision}:{value:null,revision:0};}if(Object.keys(conflicts).length)throw Object.assign(Error('Workspace changed on another device.'),{status:409,conflicts});if(changed.length){bump.run(scope);const revision=metadata(scope).revision;for(const [key,value]of changed)set.run(scope,key,value,revision);}return metadata(scope);});if(result.revision!==before.revision)notify(scope);return result;
   }
-  return{record,recordMany,list,read,patch,metadata,subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener);},readKey:(scope,key)=>{const row=current.get(account(scope),key);return row?{value:JSON.parse(row.value),revision:row.revision}:{value:null,revision:0};},get:(scope,id)=>decode(eventById.get(account(scope),id),true),getValue:(scope,key)=>{const row=current.get(account(scope),key);return row?JSON.parse(row.value):undefined;},close(){if(closed)return;closed=true;listeners.clear();db.close();}};
+  return{clearClipboardHistory,record,recordMany,list,read,patch,metadata,subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener);},readKey:(scope,key)=>{const row=current.get(account(scope),key);return row?{value:JSON.parse(row.value),revision:row.revision}:{value:null,revision:0};},get:(scope,id)=>decode(eventById.get(account(scope),id),true),getValue:(scope,key)=>{const row=current.get(account(scope),key);return row?JSON.parse(row.value):undefined;},close(){if(closed)return;closed=true;listeners.clear();db.close();}};
 }
 module.exports={createAccountWorkspace};

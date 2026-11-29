@@ -43,6 +43,7 @@ object DeviceCompanion {
     private var watching = false
     private var ready = false
     private var sharedEnabled = true
+    private var clipboardSendEnabled = true
     private var picturesEnabled = true
     private var pending: Pending? = null
     private var revision = 0L
@@ -166,6 +167,8 @@ object DeviceCompanion {
             }
             "clipboard" -> {
                 sharedEnabled = value.optBoolean("enabled", true)
+                clipboardSendEnabled = value.optBoolean("sendEnabled", true)
+                if (!clipboardSendEnabled) pending = null
                 picturesEnabled = value.optBoolean("images", true)
                 ready = true
                 notifyState(if (sharedEnabled) "Connected · shared clipboard" else "Connected · clipboard paused")
@@ -230,7 +233,7 @@ object DeviceCompanion {
             .onFailure {revision=0;notifyState("Android paused clipboard access · open Elleson Connect")}
     }
     fun captureClipboard() {
-        if (!::app.isInitialized || link == null || !sharedEnabled || (!focused && !defaultKeyboard())) return
+        if (!::app.isInitialized || link == null || !sharedEnabled || !clipboardSendEnabled || (!focused && !defaultKeyboard())) return
         val clip = runCatching { clipboard.primaryClip }.getOrNull() ?: return
         if (clip === suppressedClip) return
         val sensitive = clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true

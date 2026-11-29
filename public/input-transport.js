@@ -92,5 +92,7 @@
     if(ready())try{socket.send(JSON.stringify({frameAck:id}));}catch{}
   }
   function refreshFrame(){if(!ready())return false;try{socket.send(JSON.stringify({refresh:true}));return true;}catch{return false;}}
-  window.PCRInputTransport={start,stop,sendPointer,sendInput,ackFrame,refreshFrame,get isOpen(){return ready();},get bufferedAmount(){return socket?.bufferedAmount||0;},get mode(){return ready()?'stream':'http';}};
+  function reconnect(){if(!active())return;const ws=socket;if(ws&&ws.readyState===WebSocket.OPEN)return;if(ws){socket=null;ws.close();}retryDelay=2000;connect();}
+  window.addEventListener?.('online',reconnect);
+  window.PCRInputTransport={start,stop,reconnect,sendPointer,sendInput,ackFrame,refreshFrame,get isOpen(){return ready();},get bufferedAmount(){return socket?.bufferedAmount||0;},get mode(){return ready()?'stream':'http';}};
 })();

@@ -59,6 +59,8 @@ function sessionExpiry(until,expire,{now=Date.now,setTimer=setTimeout,clearTimer
 }
 // Explicit public asset map: no arbitrary filesystem paths or paired data.
 const PWA_ASSETS = new Map([
+  ['/connect-workspace.css',['connect-workspace.css','text/css; charset=utf-8']],
+  ['/connect-workspace.js',['connect-workspace.js','text/javascript; charset=utf-8']],
   ['/sync-settings.js',['sync-settings.js','text/javascript; charset=utf-8']],
   ['/file-browser.css',['file-browser.css','text/css; charset=utf-8']],
   ['/phone-audio.js',['phone-audio.js','text/javascript; charset=utf-8']],
@@ -72,6 +74,8 @@ const PWA_ASSETS = new Map([
   ['/biometric-signin.js',['biometric-signin.js','text/javascript; charset=utf-8']],
   ['/navigation-bar.js',['navigation-bar.js','text/javascript; charset=utf-8']],
   ['/navigation-bar.css',['navigation-bar.css','text/css; charset=utf-8']],
+  ['/connect-improvements.js',['connect-improvements.js','text/javascript; charset=utf-8']],
+  ['/connect-improvements.css',['connect-improvements.css','text/css; charset=utf-8']],
   ['/connection-health.js',['connection-health.js','text/javascript; charset=utf-8']],
   ['/media-recording.js',['media-recording.js','text/javascript; charset=utf-8']],
   ...['workspace-scene.webp','login-scene.webp'].map(name=>['/'+name,[name,'image/webp']]),
@@ -237,7 +241,7 @@ function createApp(options={}) {
   const locationProvider=options.useWindowsLocations&&nativeFeatures.fileLocations?createLocationProvider({native:()=>nativeFeatures.fileLocations(),fallback:options.fileLocationsProvider||(()=>options.fileLocations||[])}):options.fileLocationsProvider;
   const transferDirectory=options.transferDirectory||path.join(os.homedir(),'Downloads','PC Remote Transfers');
   const fileTransfers=createFileTransfers({onActivity:(actor,event)=>{if(actor?.accountKey)accountData.record(actor.accountKey,{...event,device:actor.device||'Elleson Connect'});},directory:transferDirectory,journalDirectory:options.transferJournalDirectory||path.join(ROOT,'.transfer-journal',crypto.createHash('sha256').update(path.resolve(transferDirectory)).digest('hex').slice(0,24)),maxBytes:options.maxFileBytes,watch:options.discovery===true,locations:pcLocations(options.fileLocations),locationsProvider:locationProvider,thumbnailProvider:options.thumbnailProvider||(!options.disableAgent&&nativeFeatures.fileThumbnail?file=>nativeFeatures.fileThumbnail(file):undefined)});
-  const syncHub=createSyncHub({identity:hostIdentity,onRemove:removeSyncDevice,onActivity:(scope,event)=>{if(event.action==='clipboard.sent')clipboardEcho={text:event.text,at:Date.now()};try{accountData.record(scope,event);}catch{console.error('Account activity could not be saved.');}},onRegister:(scope,token,device)=>{const session=sessions.get(token);if(session&&(session.clientId!==device.id||session.deviceName!==device.name)){session.clientId=device.id;session.deviceName=device.name;saveSessions();}},file:options.syncFile,stageFiles:fileTransfers.stageFromPC,getFileRevision:()=>fileTransfers.revision,getHostName:()=>hostname,setHostName:async name=>{try{await options.setDeviceName?.(name);}catch{throw Object.assign(Error('The PC name could not be saved. Check the host configuration file.'),{status:500});}hostname=name;discovery?.rename(name);},clipboard:options.clipboardProvider||{get:()=>nativeClipboard(ROOT,'get'),set:text=>nativeClipboard(ROOT,'set',text)}});
+  const syncHub=createSyncHub({identity:hostIdentity,clipboardPreferences:scope=>accountData.getValue(scope,'clipboard.preferences')||{},onRemove:removeSyncDevice,onActivity:(scope,event)=>{if(event.action==='clipboard.sent')clipboardEcho={text:event.text,at:Date.now()};try{accountData.record(scope,event);}catch{console.error('Account activity could not be saved.');}},onRegister:(scope,token,device)=>{const session=sessions.get(token);if(session&&(session.clientId!==device.id||session.deviceName!==device.name)){session.clientId=device.id;session.deviceName=device.name;saveSessions();}},file:options.syncFile,stageFiles:fileTransfers.stageFromPC,getFileRevision:()=>fileTransfers.revision,getHostName:()=>hostname,setHostName:async name=>{try{await options.setDeviceName?.(name);}catch{throw Object.assign(Error('The PC name could not be saved. Check the host configuration file.'),{status:500});}hostname=name;discovery?.rename(name);},clipboard:options.clipboardProvider||{get:()=>nativeClipboard(ROOT,'get'),set:text=>nativeClipboard(ROOT,'set',text)}});
   const networkDevices=createNetworkDevices({enabled:options.discovery===true&&allowLan});
   const sessionKey=token=>crypto.createHash('sha256').update(token).digest('hex');
   if(options.sessionFile)try{
@@ -264,6 +268,8 @@ function createApp(options={}) {
     for(const item of pendingInput.values()){clearTimeout(item.timer);item.reject(new Error(message));}
     pendingInput.clear();
   }
+  let selectedMonitor=null;
+  const readMonitors=options.monitorCatalog||(()=>require('./monitor-catalog').monitorCatalog(ROOT));
   let agent=null, agentPreset=null, agentMeta=null, agentBuffer=new ScreenPacketReader(MAX_PACKET), agentReady=false;
   const record=(ip,text,preview,token)=>{if(text==='Copied text to PC'&&typeof preview==='string')clipboardEcho={text:preview,at:Date.now()};activity.unshift({t:Date.now(),ip,text,...typeof preview==='string'&&{preview:preview.slice(0,2000)}});activity.length=Math.min(20,activity.length);const scope=token?(workspaceScope(token)||(sessions.get(token)?.role==='guest'?'owner':null)):'owner';if(scope)try{accountData.record(scope,{label:text,device:sessions.get(token)?.deviceName||sessions.get(token)?.device||'PC host',type:/Copied text|clipboard/i.test(text)?'clipboard':/screen/i.test(text)?'screen':/privacy/i.test(text)?'privacy':/signed|paired|session/i.test(text)?'session':'activity',action:/Copied text/i.test(text)?'clipboard.copied':'activity.recorded',...typeof preview==='string'&&{text:preview}});}catch{console.error('Account activity could not be saved.');}};
   const cookie=(req,name=COOKIE_NAME)=>{
@@ -371,7 +377,7 @@ function createApp(options={}) {
     if(fs.existsSync(exe)) {bin=exe;args=[String(fps),String(quality),String(scale)];}
     else {bin='dotnet';args=[dll,String(fps),String(quality),String(scale)];}
     if(preset==='auto'&&maxWidth)args.push(String(maxWidth));
-    const p=options.agentFactory ? options.agentFactory(preset) : spawn(bin,args,{cwd:ROOT,windowsHide:true,stdio:['pipe','pipe','pipe']});
+    const p=options.agentFactory ? options.agentFactory(preset) : spawn(bin,args,{cwd:ROOT,windowsHide:true,stdio:['pipe','pipe','pipe'],env:{...process.env,PCR_MONITOR:selectedMonitor||''}});
     agent=p;agentPreset=preset;agentBuffer=new ScreenPacketReader(MAX_PACKET);agentReady=false;
     p.stdin.on('error',()=>{});
     p.stderr.on('data',d=>console.error('[Desktop agent]',String(d).trim()));
@@ -871,6 +877,23 @@ function createApp(options={}) {
         record(ip,'Phone unpaired',undefined,token);sessionAdmin.end(token,'Signed out');sessions.delete(token);saveSessions();await fileTransfers.revoke(token);deviceLinks.revoke(token);guestScreens.revoke(token);webRtcVideo.revoke(token);nativeVideo.revoke(token);cameraRevoke(token);collaboration.revoke(token);companions.revoke(token);closeInputSockets(token);closeAudioSockets(token);for(const v of [...viewers])if(v.token===token){try{v.res.end();}catch{} viewers.delete(v);}updateVideoDemand();if(!viewers.size)endAgent();
         displayPrivacy.revoke(token);return respond(res,200,{ok:true},{'Set-Cookie':`${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`});
       }
+      if(pathname==='/api/monitors'){
+        if(!permits(token,'screen')||!requiresHeader(req))return respond(res,403,{error:'Screen viewing was not approved.'});
+        if(!['GET','POST'].includes(req.method))return respond(res,405,{error:'Method not allowed.'});
+        if(req.method==='POST'&&sessions.get(token)?.role!=='owner')return respond(res,403,{error:'Only the owner can switch the shared monitor.'});
+        try{
+          const monitors=await readMonitors();
+          if(!sessions.has(token))return respond(res,401,{error:'Your session ended.'});
+          if(selectedMonitor&&!monitors.some(item=>item.id===selectedMonitor)){selectedMonitor=null;endViewers();nativeVideo.revoke();}
+          if(req.method==='POST'){
+            const body=await jsonBody(req,1024),chosen=monitors.find(item=>item.id===body.id);
+            if(!chosen)return respond(res,409,{error:'This monitor is no longer connected. Refresh the monitor list.'});
+            const next=chosen.primary?null:chosen.id;
+            if(next!==selectedMonitor){selectedMonitor=next;endViewers();nativeVideo.revoke();}
+          }
+          return respond(res,200,{ok:true,monitors,selected:selectedMonitor||monitors.find(item=>item.primary)?.id||null,compatibility:!!selectedMonitor});
+        }catch(error){return respond(res,503,{error:error.message});}
+      }
       if(req.method==='GET'&&pathname==='/api/screen'){
         if(!permits(token,'screen'))return respond(res,403,{error:'Screen viewing was not approved.'});
         if(!enabled||!requiresHeader(req))return respond(res,403,{error:'Screen sharing disabled'});
@@ -879,10 +902,10 @@ function createApp(options={}) {
         const maxWidth=preset==='auto'&&query.has('maxWidth')?Number(query.get('maxWidth')):null;
         if(maxWidth!==null&&(!Number.isInteger(maxWidth)||maxWidth<320||maxWidth>8192))return respond(res,400,{error:'Invalid screen size preference'});
         if(!startAgent(preset,maxWidth))return respond(res,503,{error:'Desktop agent unavailable. Build it on Windows using start.bat.'});
-        res.writeHead(200,{'Content-Type':'application/octet-stream','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no','X-Content-Type-Options':'nosniff'});
+        res.writeHead(200,{'Content-Type':'application/octet-stream','Cache-Control':'no-store, no-transform','X-PCR-Monitor-Compatibility':selectedMonitor?'1':'0','X-Accel-Buffering':'no','X-Content-Type-Options':'nosniff'});
         res.socket.setNoDelay(true);
         const regions=new URL(req.url,'http://localhost').searchParams.get('regions')==='1';
-        const v={res,token,regions,controlOnly:query.get('controlOnly')==='1',maxWidth,regionBase:null,busy:false,streamId:crypto.randomBytes(12).toString('hex'),feedbackSocket:null,inFlight:new Map(),deliveryMs:0};viewers.add(v);res.on('drain',()=>{v.busy=false;requestVideoFrame();});
+        const v={res,token,regions,controlOnly:!selectedMonitor&&query.get('controlOnly')==='1',maxWidth,regionBase:null,busy:false,streamId:crypto.randomBytes(12).toString('hex'),feedbackSocket:null,inFlight:new Map(),deliveryMs:0};viewers.add(v);res.on('drain',()=>{v.busy=false;requestVideoFrame();});
         if(regions&&regionMode&&agent?.stdin.writable&&!refreshPending){refreshPending=true;agent.stdin.write('refresh\n');}
         updateVideoDemand();if(agentMeta)res.write(viewerMetadata(v));
         // An already-open stream must not outlive the pairing session.
@@ -949,6 +972,7 @@ function createApp(options={}) {
       const params=new URL(req.url,'http://localhost').searchParams,preset=params.get('p')||'auto';if(!Object.hasOwn(NATIVE_VIDEO_PROFILES,preset))return rejectUpgrade(socket,400,'Invalid video quality');
       let windowSource=null;if(params.has('window')){if(!permits(token,'apps'))return rejectUpgrade(socket,403,'Window presentation was not approved');try{windowSource=nativeFeatures.presentationApp(params.get('window'));}catch(error){return rejectUpgrade(socket,error.status||400,'Choose the window again');}}
       if(params.has('monitor')){if(params.has('window'))return rejectUpgrade(socket,400,'Choose one display source.');try{windowSource=secondScreen.source(token,params.get('monitor'));}catch{return rejectUpgrade(socket,400,'Start Second screen again.');}}
+      if(selectedMonitor&&!windowSource)return rejectUpgrade(socket,409,'Use compatibility capture for the selected monitor');
       return nativeVideo.upgrade(req,socket,head,token,preset,windowSource,params.get('mse')==='1');
     }
     if(pathname==='/api/phone-audio'){

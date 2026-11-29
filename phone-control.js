@@ -17,7 +17,7 @@ function command(value){
 function createPhoneControl({send,peers,sharing,openHandoff,onDesktopFiles}){
   let desktop=null;
   function stopDesktop(target){if(!desktop||target&&desktop.target!==target)return;const previous=desktop;desktop=null;previous.session?.stop();send(previous.controller,{type:'desktop-state',state:'off'});}
-  function state(target,viewer){return {type:'control-state',state:target.control?.controller?'active':target.control?.requester?'pending':'off',supported:!!target.controlSupported,mouseSupported:!!target.mouseSupported,advancedInput:!!target.advancedInput,desktopAvailable:!!openHandoff,canControl:target.control?.controller===viewer,...(target.control?.controller===viewer?{id:target.control.id,expiresIn:Math.max(1,(target.control.until||Date.now()+600000)-Date.now()),...target.control.resumeProof&&{resumeProof:target.control.resumeProof}}:{}),generation:target.capture?.generation||0};}
+  function state(target,viewer){return {type:'control-state',state:target.control?.controller?'active':target.control?.requester?'pending':'off',supported:!!target.controlSupported,mouseSupported:!!target.mouseSupported,advancedInput:!!target.advancedInput,desktopAvailable:!!openHandoff,canControl:target.control?.controller===viewer,...(target.control?.controller===viewer?{id:target.control.id,...(target.control.until?{expiresIn:Math.max(1,target.control.until-Date.now())}:{whileSharing:true}),...target.control.resumeProof&&{resumeProof:target.control.resumeProof}}:{}),generation:target.capture?.generation||0};}
   function notify(target){for(const viewer of peers)if(viewer.owner&&viewer.watching===target.id)send(viewer,state(target,viewer));}
   function end(target,message='Phone control ended.',reconnect=false){
     stopDesktop(target);
@@ -50,9 +50,11 @@ function createPhoneControl({send,peers,sharing,openHandoff,onDesktopFiles}){
       if(body.approved!==true||grant.requester.watching!==peer.id||grant.requester.ws.readyState!==1){end(peer,'Phone control was declined.');return true;}
       clearTimeout(grant.timer);grant.controller=grant.requester;grant.requester=null;
       grant.resumeProof=typeof body.resumeProof==='string'&&/^[a-f0-9]{32}$/.test(body.resumeProof)?body.resumeProof:'';
-      const expires=Number.isInteger(body.expiresIn)&&body.expiresIn>0&&body.expiresIn<=600000?body.expiresIn:600000;
-      grant.until=Date.now()+expires;
-      grant.timer=setTimeout(()=>end(peer,'Phone control expired. Request again to continue.'),expires);grant.timer.unref();
+      if(body.whileSharing!==true){
+        const expires=Number.isInteger(body.expiresIn)&&body.expiresIn>0&&body.expiresIn<=600000?body.expiresIn:600000;
+        grant.until=Date.now()+expires;
+        grant.timer=setTimeout(()=>end(peer,'Phone control expired. Request again to continue.'),expires);grant.timer.unref();
+      }
       send(peer,{type:'control-state',state:'active',id:grant.id});notify(peer);return true;
     }
     if(body.type==='control-stop'){

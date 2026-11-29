@@ -18,7 +18,7 @@ class AppUpdateService:Service(){
     @Volatile private var connection:HttpURLConnection?=null
     private var origin=""
     override fun onBind(intent:Intent?)=null
-    private fun emit(message:String,ready:Boolean=false)=main.post{events?.invoke(JSONObject().put("origin",origin).put("message",message).put("ready",ready))}
+    private fun emit(message:String,ready:Boolean=false,percent:Int?=null)=main.post{events?.invoke(JSONObject().put("origin",origin).put("message",message).put("ready",ready).apply{if(percent!=null)put("percent",percent)})}
     private fun notification(message:String,percent:Int?=null,ready:File?=null):Notification {
         val manager=getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(NotificationChannel("app-updates","App updates",NotificationManager.IMPORTANCE_LOW))
@@ -43,7 +43,7 @@ class AppUpdateService:Service(){
                 val http=(URL(target+"/api/updates/android/download").openConnection() as HttpURLConnection).apply{connectTimeout=15000;readTimeout=120000;instanceFollowRedirects=false;setRequestProperty("Cookie",cookie);setRequestProperty("X-PCR","1")};connection=http
                 require(http.responseCode==200){"The PC could not prepare this update. Check for updates again."}
                 val hash=MessageDigest.getInstance("SHA-256");var received=0L;var last=0L
-                http.inputStream.use{input->part.outputStream().use{output->val buffer=ByteArray(65536);while(true){if(cancelled)error("Update cancelled.");val count=input.read(buffer);if(count<0)break;received+=count;require(received<=size){"The update exceeded its published size."};hash.update(buffer,0,count);output.write(buffer,0,count);val now=SystemClock.elapsedRealtime();if(now-last>500){last=now;(getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(461,notification("Downloading $version…",(received*100/size).toInt()))}}}}
+                http.inputStream.use{input->part.outputStream().use{output->val buffer=ByteArray(65536);while(true){if(cancelled)error("Update cancelled.");val count=input.read(buffer);if(count<0)break;received+=count;require(received<=size){"The update exceeded its published size."};hash.update(buffer,0,count);output.write(buffer,0,count);val now=SystemClock.elapsedRealtime();if(now-last>500){last=now;emit("Downloading $version…",percent=(received*100/size).toInt());(getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(461,notification("Downloading $version…",(received*100/size).toInt()))}}}}
                 require(received==size&&hash.digest().joinToString(""){"%02x".format(it)}==sha){"The downloaded update failed verification. Please retry."}
                 AppUpdateVerifier.verify(this,part)
                 require(part.renameTo(file)){"The update could not be saved."}

@@ -30,6 +30,7 @@ function createAccountAPI({store}={}){
         store.patch(scope,changes,{expected:body.expected});const versions={};for(const key of Object.keys(changes))versions[key]=store.readKey(scope,key);
         return reply(200,{ok:true,...store.metadata(scope),values:versions});
       }
+      if(pathname==='/api/history/clipboard'&&req.method==='DELETE')return reply(200,{ok:true,removed:store.clearClipboardHistory(scope)});
       if(pathname==='/api/history'&&req.method==='GET')return reply(200,{ok:true,...store.list(scope,{before:Number(url.searchParams.get('before'))||undefined,type:url.searchParams.get('type')||undefined,device:url.searchParams.get('device')||undefined,query:url.searchParams.get('q')||'',limit:Number(url.searchParams.get('limit'))||50})});
       if(pathname==='/api/history/import'&&req.method==='POST'){
         const body=await readJson(req,1024*1024);if(!Array.isArray(body.items)||body.items.length>40)return reply(400,{error:'Send up to 40 saved snippets.'});const events=[];

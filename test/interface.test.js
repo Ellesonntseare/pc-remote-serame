@@ -138,7 +138,59 @@ test('Android owner can share its phone for PC mouse control without changing ac
   assert.equal(doc.querySelector('#guestScreenDialog img').hidden,false);
   phone.PCRAndroid.onmessage({data:JSON.stringify({type:'control-state',state:'active'})});assert.equal(doc.querySelector('[data-phone-stop]').hidden,false);
   Object.defineProperty(doc,'hidden',{configurable:true,value:true});doc.dispatchEvent(new phone.Event('visibilitychange'));assert.equal(messages.filter(value=>value.type!=='keyboard-hide').at(-1).type,'start','other Android apps remain controllable while the WebView is in the background');
-  doc.querySelector('[data-phone-stop]').click();assert.equal(messages.filter(value=>value.type!=='keyboard-hide').at(-1).type,'control-stop');phone.eval('showPair()');assert.equal(messages.filter(value=>value.type!=='keyboard-hide').at(-1).type,'stop');
+  doc.querySelector('[data-phone-stop]').click();assert.equal(messages.filter(value=>value.type!=='keyboard-hide').at(-1).type,'control-stop');
+  doc.querySelector('#guestScreenDialog [data-close]').click();
+  assert.equal(phone.PCRPhoneSharing.publishing,true,'Back from the sharing page keeps the entire phone live');
+  assert.equal(messages.some(value=>value.type==='stop'),false);
+  phone.eval('showPair()');assert.equal(messages.filter(value=>value.type!=='keyboard-hide').at(-1).type,'stop');
+});
+
+test('Android owner can request control from inside the app without starting its own share',async t=>{
+  const f=await fixture(t),messages=[],sockets=[],phone=await f.page({android:messages,sockets,phone:true});
+  await login(phone,'serame');await until(()=>phone.PCRAuth?.role==='owner');
+  const doc=phone.document,entry=doc.querySelector('.phoneControlHome');
+  assert.equal(entry.hidden,false);entry.click();
+  const socket=sockets.find(item=>item.url.includes('/api/guest-screen'));
+  await until(()=>doc.querySelector('#guestScreenDialog').open);
+  phone.dispatchEvent(new phone.Event('pcr:native-ready'));
+  assert.equal(doc.querySelector('#guestScreenDialog').open,true,'Android capability refresh keeps the viewer open');
+  socket.emit({type:'shares',shares:[{id:'a24',device:'Galaxy A24'}]});
+  assert.equal(socket.sent.at(-1).id,'a24');
+  socket.emit({type:'control-state',state:'off',supported:true,canControl:false});
+  doc.querySelector('[data-request-control]').click();
+  assert.equal(socket.sent.at(-1).type,'control-request');
+  assert.equal(messages.some(item=>item.type==='start'),false);
+  const dialog=doc.querySelector('#guestScreenDialog'),stage=dialog.querySelector('.guestScreenStage');
+  Object.defineProperties(stage,{clientWidth:{value:540},clientHeight:{value:960}});
+  socket.emit({type:'watching',id:'a24',capture:{generation:1}});
+  socket.emit(new phone.Blob(['frame']));
+  await until(()=>dialog.classList.contains('phoneViewerLive'));
+  assert.ok(messages.some(item=>item.type==='remote-fullscreen'&&item.enabled));
+  socket.emit({type:'control-state',state:'active',supported:true,canControl:true,id:'grant'});
+  const canvas=stage.querySelector('canvas');
+  function touch(type,pointerId,clientX,clientY){
+    const event=new phone.MouseEvent(type,{bubbles:true,cancelable:true,clientX,clientY});
+    Object.defineProperties(event,{pointerType:{value:'touch'},pointerId:{value:pointerId}});
+    canvas.dispatchEvent(event);
+  }
+  touch('pointerdown',1,220,480);touch('pointerdown',2,320,480);
+  touch('pointermove',2,420,480);
+  touch('pointerup',2,420,480);touch('pointerup',1,220,480);
+  assert.equal(stage.querySelector('img').style.width,'1080px');
+  assert.equal(socket.sent.some(value=>value.type==='control'),false,'pinch is local');
+  touch('pointerdown',3,320,480);touch('pointerup',3,320,480);
+  assert.equal(socket.sent.at(-1).command.action,'tap');
+  assert.deepEqual(socket.sent.at(-1).command.points,[{x:.5,y:.5}]);
+  socket.emit({type:'control-result',seq:socket.sent.at(-1).seq,ok:true});
+  assert.equal(phone.PCRPhoneSharing.back(),true);
+  assert.equal(socket.sent.at(-1).command.action,'back');
+  assert.equal(dialog.open,true,'Android Back navigates the A24 and keeps the viewer open');
+  dialog.querySelector('.phoneViewerMenu').click();
+  dialog.querySelector('.phoneViewerReset').click();
+  assert.equal(stage.querySelector('img').style.width,'540px');
+  dialog.querySelector('[data-close]').click();
+  assert.ok(messages.some(item=>item.type==='remote-fullscreen'&&!item.enabled));
+  assert.equal(socket.readyState,3);
 });
 
 test('Select all keeps partial selections and owner extensions update the guest ribbon without a new login',async t=>{

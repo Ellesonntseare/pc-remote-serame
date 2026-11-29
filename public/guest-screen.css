@@ -3,3 +3,92 @@
 .phoneDeskSettings{margin-top:14px;border-top:1px solid #a2c5cd29;padding-top:12px}.phoneDeskSettings summary{cursor:pointer;color:#b8d7e5;font-size:12px}.phoneDeskLayout{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;max-width:440px;margin:14px 0}.phoneDeskLayout [data-side=top]{grid-column:2}.phoneDeskLayout [data-side=left]{grid-column:1;grid-row:2}.phoneDeskLayout span{grid-column:2;grid-row:2;display:grid;place-items:center;background:#183448;border:1px solid #3a657c;border-radius:10px;min-height:48px;color:#a9d9ee}.phoneDeskLayout [data-side=right]{grid-column:3;grid-row:2}.phoneDeskLayout [data-side=bottom]{grid-column:2;grid-row:3}.phoneDeskLayout [aria-pressed=true]{background:#087cbe;color:white;outline:1px solid #62d5ff}.phoneEdgeSwitch,.phoneSpeed{display:flex;align-items:center;gap:10px;margin:12px 0;font-size:12px}.phoneSpeed input{max-width:200px;accent-color:#37baf5}.phoneDeskSettings [data-edge-status]{font-size:12px;color:#7ee3c3}.phoneFileDrop{outline:3px solid #40c8f5;outline-offset:3px;background:#102838}.phoneReceiveFolder{border:1px solid #52788c;background:#193241;color:#d6e6ef;border-radius:10px;padding:10px 14px;margin-bottom:14px;cursor:pointer}
 .guestScreenStage:has(canvas:focus-visible){outline:2px solid #42cdb6;outline-offset:3px}.phoneNavigation [data-pc-mouse]{flex-basis:100%;background:#087cbe;color:white}.phoneNavigation [data-pc-mouse][aria-pressed=true]{background:#087b64}.guestScreenStage:has(canvas:focus)>canvas{cursor:default}
 .phoneControlTools{margin-top:15px;padding:14px;background:#08151d;border-radius:15px}.phoneControlHead,.phoneNavigation,.phoneText{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.phoneControlTools button{border:0;background:#21483f;color:#a6f2d5;padding:11px 13px;border-radius:10px;font:600 12px system-ui;cursor:pointer}.phoneControlHead{justify-content:space-between}.phoneControlHead span{font-size:11px;color:#8fb8a9}.phoneNavigation{margin-top:12px}.phoneNavigation button{flex:1}.phoneText{margin-top:10px}.phoneText input{min-width:0;flex:1;background:#122433;border:0;border-radius:10px;color:#e6f2fb;padding:12px;font:16px system-ui}.phoneControlTools small{display:block;color:#789da9;font-size:10px;line-height:1.6;margin-top:10px}.phoneControlTools button:disabled{opacity:.4;cursor:wait}.phoneControlTools [data-phone-stop]{background:#59313c;color:#ffbdc7}
+#guestScreenDialog.androidPhoneViewer {
+  box-sizing: border-box;
+  width: min(100%, 54rem);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: max(10px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  border-radius: 0;
+  overscroll-behavior: contain;
+}
+#guestScreenDialog.androidPhoneViewer .guestScreenStage {
+  height: clamp(200px, calc(100dvh - 235px), 72dvh);
+  min-height: 0;
+}
+#guestScreenDialog.androidPhoneViewer .guestScreenHead h2 { margin: 0; font-size: 20px; }
+#guestScreenDialog.androidPhoneViewer .guestScreenHint,
+#guestScreenDialog.androidPhoneViewer .guestScreenSelect { margin: 6px 0; }
+#guestScreenDialog.androidPhoneViewer .guestScreenTools,
+#guestScreenDialog.androidPhoneViewer .phoneDeskSettings,
+#guestScreenDialog.androidPhoneViewer .phoneReceiveFolder,
+#guestScreenDialog.androidPhoneViewer [data-pc-mouse],
+#guestScreenDialog.androidPhoneViewer .phoneControlTools small { display: none !important; }
+#guestScreenDialog.androidPhoneViewer .phoneControlTools { margin-top: 6px; padding: 8px; }
+#guestScreenDialog.androidPhoneViewer .phoneNavigation { margin-top: 6px; }
+#guestScreenDialog.androidPhoneViewer .phoneNavigation button { min-height: 44px; padding-inline: 6px; white-space: nowrap; }
+@media (orientation: landscape) {
+  #guestScreenDialog.androidPhoneViewer .guestScreenStage { height: max(185px, calc(100dvh - 150px)); }
+}
+
+#guestScreenDialog.phoneViewerLive[open] {
+  padding: 0 !important;
+  overflow: hidden !important;
+  background: #000 !important;
+}
+#guestScreenDialog.phoneViewerLive .guestScreenStage {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  min-height: 0;
+  border-radius: 0;
+  background: #000;
+}
+#guestScreenDialog.phoneViewerLive .guestScreenStage > img {
+  right: auto;
+  bottom: auto;
+}
+#guestScreenDialog.phoneViewerLive .ecNavigation,
+#guestScreenDialog.phoneViewerLive:not(.phoneViewerOptions) .phoneViewerPanel {
+  display: none !important;
+}
+#guestScreenDialog .phoneViewerMenu {
+  position: absolute;
+  z-index: 3;
+  top: max(4px, env(safe-area-inset-top));
+  right: max(4px, env(safe-area-inset-right));
+  width: 44px;
+  height: 44px;
+  border: 1px solid #ffffff45;
+  border-radius: 22px;
+  background: #171d26bf;
+  color: white;
+  font: 24px/1 system-ui;
+}
+#guestScreenDialog.phoneViewerOptions .phoneViewerPanel {
+  position: absolute;
+  z-index: 2;
+  top: 52px;
+  right: max(8px, env(safe-area-inset-right));
+  width: min(390px, calc(100% - 16px));
+  max-height: calc(100% - 64px);
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 12px;
+  background: #142230;
+  border: 1px solid #ffffff30;
+  border-radius: 14px;
+}
+#guestScreenDialog.phoneViewerOptions .phoneViewerPanel .guestScreenHead {
+  margin-bottom: 8px !important;
+  padding-bottom: 8px !important;
+}
+#guestScreenDialog .phoneViewerReset {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #ffffff40;
+  border-radius: 9px;
+  background: #203649;
+  color: #fff;
+}

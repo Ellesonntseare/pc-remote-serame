@@ -27,17 +27,34 @@ internal sealed class SecondScreen : IDisposable
     [DllImport("user32.dll")]static extern bool SetProcessDpiAwarenessContext(IntPtr context);
     readonly ConcurrentQueue<string> commands=new();readonly System.Windows.Forms.Timer timer=new(){Interval=32};
     string deviceName="";Mode previous;Rectangle bounds;bool attached,previouslyAttached,mouseDown,disposed;long heartbeat=Environment.TickCount64,lastPointer;Point lastPoint;EdgeFileDrop? drop;
+    Mutex? displayLease;
     static Mode EmptyMode()=>new(){size=(ushort)Marshal.SizeOf<Mode>()};
-    static Device? FindDriver(){for(uint i=0;i<64;i++){var value=new Device{size=Marshal.SizeOf<Device>()};if(!EnumDisplayDevices(null,i,ref value,0))break;var name=value.description+" "+value.id;if(!name.Contains("MuMu",StringComparison.OrdinalIgnoreCase)&&(name.Contains("MttVDD",StringComparison.OrdinalIgnoreCase)||name.Contains("Virtual Display Driver",StringComparison.OrdinalIgnoreCase)))return value;}return null;}
+    static IEnumerable<Device> VirtualDisplays(){for(uint i=0;i<64;i++){var value=new Device{size=Marshal.SizeOf<Device>()};if(!EnumDisplayDevices(null,i,ref value,0))break;var name=value.description+" "+value.id;if(!name.Contains("MuMu",StringComparison.OrdinalIgnoreCase)&&(name.Contains("MttVDD",StringComparison.OrdinalIgnoreCase)||name.Contains("Virtual Display Driver",StringComparison.OrdinalIgnoreCase)))yield return value;}}
+    static bool Acquire(Mutex mutex,int milliseconds){try{return mutex.WaitOne(milliseconds);}catch(AbandonedMutexException){return true;}}
+    Device LeaseDisplay(){
+        var displays=VirtualDisplays().ToArray();
+        if(displays.Length==0)throw new InvalidOperationException("Install Virtual Display Driver on the PC.");
+        foreach(var display in displays){
+            if(Screen.PrimaryScreen?.DeviceName==display.name)continue;
+            var lease=new Mutex(false,"Local\\EllesonConnectDisplay-"+display.name.Replace('\\','_'));
+            if(Acquire(lease,0)){displayLease=lease;return display;}
+            lease.Dispose();
+        }
+        throw new InvalidOperationException("All virtual displays are in use. Set the virtual display count to two on the PC to connect a second phone.");
+    }
     static void Publish(object value)=>Console.WriteLine(JsonSerializer.Serialize(value));
-    internal static void Probe(){try{SetProcessDpiAwarenessContext(new IntPtr(-4));var driver=FindDriver();Publish(new{ok=true,installed=driver.HasValue,driver=driver?.description,screens=Screen.AllScreens.Select(screen=>new{name=screen.DeviceName,primary=screen.Primary,width=screen.Bounds.Width,height=screen.Bounds.Height}),setupUrl="https://github.com/VirtualDrivers/Virtual-Display-Driver"});}catch{Publish(new{ok=false,error="Windows display information is unavailable."});}}
+    internal static void Probe(){try{SetProcessDpiAwarenessContext(new IntPtr(-4));var displays=VirtualDisplays().ToArray();Publish(new{ok=true,installed=displays.Length>0,driver=displays.FirstOrDefault().description,virtualDisplayCount=displays.Length,screens=Screen.AllScreens.Select(screen=>new{name=screen.DeviceName,primary=screen.Primary,width=screen.Bounds.Width,height=screen.Bounds.Height}),setupUrl="https://github.com/VirtualDrivers/Virtual-Display-Driver"});}catch{Publish(new{ok=false,error="Windows display information is unavailable."});}}
     internal static void Run(){
-        using var mutex=new Mutex(true,"Local\\EllesonConnectSecondScreen",out bool first);if(!first){Publish(new{kind="error",message="A phone second-screen session is already running."});return;}
         try{SetProcessDpiAwarenessContext(new IntPtr(-4));var line=Console.ReadLine()??"";if(line.Length>8192)throw new ArgumentException();using var config=JsonDocument.Parse(line);using var session=new SecondScreen();session.Start(config.RootElement);_ = Task.Run(()=>{try{while(Console.ReadLine() is string input){if(input.Length>8192||session.commands.Count>256)break;session.commands.Enqueue(input);}}catch{}finally{session.commands.Enqueue("{\"type\":\"stop\"}");}});Application.Run();}
         catch(Exception error){Publish(new{kind="error",message=error.Message});}
     }
     void Start(JsonElement config){
-        var driver=FindDriver()??throw new InvalidOperationException("Install Virtual Display Driver on the PC, then choose Extend these displays in Windows Display settings.");
+        using var topology=new Mutex(false,"Local\\EllesonConnectDisplayTopology");
+        if(!Acquire(topology,5000))throw new InvalidOperationException("Windows is updating its display layout. Try again.");
+        try{Attach(config);}finally{topology.ReleaseMutex();}
+    }
+    void Attach(JsonElement config){
+        var driver=LeaseDisplay();
         deviceName=driver.name;previouslyAttached=(driver.state&1)!=0;if(Screen.PrimaryScreen?.DeviceName==deviceName)throw new InvalidOperationException("Keep the physical monitor primary before starting the phone's second screen.");
         previous=EmptyMode();if(!EnumDisplaySettings(deviceName,-1,ref previous)){previous=EmptyMode();if(!EnumDisplaySettings(deviceName,-2,ref previous))throw new InvalidOperationException("Open Windows Display settings and finish the virtual monitor setup first.");}
         var side=config.GetProperty("side").GetString()??"right";if(!PhoneDeskGeometry.ValidSide(side))throw new ArgumentException("Choose the phone's position.");
@@ -50,7 +67,11 @@ internal sealed class SecondScreen : IDisposable
         if((aspect<1)!=(mode.width<mode.height)){(mode.width,mode.height)=(mode.height,mode.width);mode.orientation=(mode.orientation+1)%4;}
         var primary=Screen.PrimaryScreen?.Bounds??throw new InvalidOperationException("The physical PC screen is unavailable.");
         int? alignment=config.TryGetProperty("alignment",out var offset)&&offset.ValueKind==JsonValueKind.Number?offset.GetInt32():null;
-        var position=PhoneDeskGeometry.PlaceDisplay(primary,new Size((int)mode.width,(int)mode.height),side,alignment);
+        var size=new Size((int)mode.width,(int)mode.height);
+        var occupied=Screen.AllScreens.Where(screen=>screen.DeviceName!=deviceName).Select(screen=>screen.Bounds).ToArray();
+        var placement=new[]{side,"right","left","top","bottom"}.Distinct().Select(edge=>(Side:edge,Bounds:new Rectangle(PhoneDeskGeometry.PlaceDisplay(primary,size,edge,edge==side?alignment:null),size))).FirstOrDefault(option=>!occupied.Any(option.Bounds.IntersectsWith));
+        if(placement.Bounds.IsEmpty)throw new InvalidOperationException("No free desktop edge fits this phone. Adjust the Windows display layout.");
+        var position=placement.Bounds.Location;side=placement.Side;
         mode.x=position.X;mode.y=position.Y;mode.fields=0x20|0x80|0x40000|0x80000|0x100000|0x400000;
         if(ChangeDisplaySettingsEx(deviceName,ref mode,IntPtr.Zero,0,IntPtr.Zero)!=0)throw new InvalidOperationException("Windows could not extend the virtual display. Check its driver and display settings.");
         attached=true;bounds=new Rectangle(mode.x,mode.y,(int)mode.width,(int)mode.height);
@@ -99,5 +120,16 @@ internal sealed class SecondScreen : IDisposable
         }
     }
     void Recover(){var physical=Screen.PrimaryScreen?.WorkingArea??Rectangle.Empty;if(physical.IsEmpty)return;EnumWindows((window,_)=>{var kind=new StringBuilder(128);GetClassName(window,kind,kind.Capacity);if(kind.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")return true;if(IsWindowVisible(window)&&!IsIconic(window)&&GetWindowTextLength(window)>0&&GetWindowRect(window,out var rect)&&bounds.Contains((rect.left+rect.right)/2,(rect.top+rect.bottom)/2))SetWindowPos(window,IntPtr.Zero,physical.Left+24,physical.Top+24,0,0,0x1|0x4|0x10);return true;},IntPtr.Zero);if(GetCursorPos(out var cursor)&&bounds.Contains(cursor))SetCursorPos(physical.Left+physical.Width/2,physical.Top+physical.Height/2);}
-    public void Dispose(){if(disposed)return;disposed=true;timer.Stop();timer.Dispose();drop?.Dispose();if(mouseDown)try{Program.SendMouse(4);}catch{}if(attached){Recover();var restore=previous;if(!previouslyAttached)restore.width=restore.height=0;restore.fields=0x20|0x80|0x40000|0x80000|0x100000|0x400000;ChangeDisplaySettingsEx(deviceName,ref restore,IntPtr.Zero,0,IntPtr.Zero);}}
+    public void Dispose(){
+        if(disposed)return;disposed=true;
+        try{
+            timer.Stop();timer.Dispose();drop?.Dispose();if(mouseDown)try{Program.SendMouse(4);}catch{}
+            if(attached){
+                using var topology=new Mutex(false,"Local\\EllesonConnectDisplayTopology");
+                if(!Acquire(topology,5000))throw new InvalidOperationException("Windows is busy. Check the display layout.");
+                try{Recover();var restore=previous;if(!previouslyAttached)restore.width=restore.height=0;restore.fields=0x20|0x80|0x40000|0x80000|0x100000|0x400000;ChangeDisplaySettingsEx(deviceName,ref restore,IntPtr.Zero,0,IntPtr.Zero);}
+                finally{topology.ReleaseMutex();}
+            }
+        }finally{if(displayLease!=null){displayLease.ReleaseMutex();displayLease.Dispose();}}
+    }
 }

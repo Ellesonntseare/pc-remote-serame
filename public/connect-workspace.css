@@ -1,0 +1,42 @@
+
+/* Connection Workspace integration. The original controls and handlers stay mounted. */
+html.ecFlow.ecConnectNext{--cn-ink:#1b2923;--cn-paper:#f1f0ea;--cn-surface:#fcfbf5;--cn-muted:#535e55;--cn-line:#ccd2c6;--cn-action:#a93422;--cn-stage:#172d27;--cn-outline:#a53624}
+.ecConnectNext #pairGate:not(.hide){display:grid!important;grid-template-columns:minmax(330px,1.3fr) minmax(320px,1fr);grid-template-rows:auto minmax(min-content,1fr);align-items:start;align-content:start;gap:20px 32px;padding:20px max(22px,calc((100vw - 1120px)/2)) 30px;background:var(--cn-paper);color:var(--cn-ink);overflow:auto;overscroll-behavior:contain}
+.ecConnectNext #pairGate .mcLoginHeader{grid-column:1/-1;grid-row:1;min-width:0;flex-wrap:wrap;gap:8px;padding:0 0 15px;border-bottom:1px solid var(--cn-line);color:var(--cn-ink)}
+.ecConnectNext #pairGate .mcLoginHeader img{background:#20362b;border-radius:9px;padding:4px}
+.ecConnectNext #pairGate .mcLoginHeader strong{color:var(--cn-ink);font-size:19px;letter-spacing:-.045em}
+.ecConnectNext #pairGate .mcLoginHeader button,.ecConnectNext #pairGate .mcLoginBottom button{color:#663c2e;background:transparent;border-color:var(--cn-line);min-height:38px}
+.ecConnectNext #pairGate .mcLoginIntro{display:none}
+.ecConnectNext #pairGate .cnEntryArt{grid-column:1;grid-row:2;align-self:stretch;position:relative;isolation:isolate;overflow:hidden;min-height:415px;border-radius:20px;background:radial-gradient(ellipse at 85% 100%,#71875d,transparent 55%),#1d3830;color:#fff9ed;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(23px,3.4vw,40px)}
+.cnEntryArt:before{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(90deg,#14291fdc,#172a2199 72%,transparent),repeating-linear-gradient(90deg,#ffffff0e 0 1px,transparent 1px 32px),repeating-linear-gradient(0deg,#ffffff0e 0 1px,transparent 1px 32px)}
+.cnEntryArt:after{content:"";position:absolute;z-index:-1;right:-14%;top:-36%;width:73%;aspect-ratio:1;border-radius:50%;border:1px solid #edd6a388;box-shadow:0 0 0 21px #eed9a22e,0 0 0 50px #eed9a220,0 0 0 79px #eed9a214}
+.cnKicker{font:650 11px/1.35 ui-monospace,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;color:inherit}
+.cnEntryArt .cnKicker{color:#d7e5d3}.cnEntryArt h2{font:720 clamp(37px,5.3vw,75px)/.98 "Segoe UI",system-ui,sans-serif;letter-spacing:-.062em;margin:10px 0 14px;max-width:9ch;color:inherit}.cnEntryArt p{font-size:15px;line-height:1.54;max-width:33ch;color:#e1e5d8;margin:0}
+.cnEntryList{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 0;padding:0;list-style:none}.cnEntryList li{border:1px solid #e5f5df55;border-radius:999px;padding:6px 12px;color:#f0f1e8;font-size:12px}
+.ecConnectNext #pairGate .pairCard{grid-column:2;grid-row:2;align-self:start;justify-self:stretch;max-width:none;width:100%;margin:0;border:1px solid var(--cn-line);border-radius:20px;padding:clamp(23px,3vw,42px);text-align:left;background:var(--cn-surface);color:var(--cn-ink);box-shadow:0 9px 25px #31452b0b;backdrop-filter:none}
+.ecConnectNext #pairGate .pairLogo{display:none}.ecConnectNext #pairGate .pairCard .eyebrow{color:#4d6856;font:700 11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.14em}
+.ecConnectNext #pairGate .pairCard h1{font:730 clamp(27px,3.4vw,44px)/1.04 "Segoe UI",system-ui,sans-serif;letter-spacing:-.055em;color:var(--cn-ink);margin:7px 0 10px}.ecConnectNext #pairGate .pairCard>p{color:var(--cn-muted);font-size:15px;line-height:1.48;margin:0 0 21px}
+.ecConnectNext #pairGate .pairCard>label:not(.rememberChoice),.ecConnectNext #pairGate .rememberChoice{color:var(--cn-muted);font-size:13px;font-weight:650}.ecConnectNext #pairGate #pin{min-height:48px;background:#f1f3ea;color:var(--cn-ink);border:1px solid #b7c3b4;border-radius:9px;font-size:16px}.ecConnectNext #pairGate #pin::placeholder{color:#566359;opacity:1}.ecConnectNext #pairGate #pin:focus{border-color:var(--cn-outline);box-shadow:0 0 0 2px #a5362438}.ecConnectNext #pairGate #passwordPeek{color:#426052}.ecConnectNext #pairGate #rememberMe{accent-color:var(--cn-action)}
+.ecConnectNext #pairGate #pairSubmit{min-height:47px;background:var(--cn-action);color:#fff;border:0;border-radius:9px;box-shadow:none}.ecConnectNext #pairGate #pairSubmit:not(:disabled):hover{background:#8b281a}.ecConnectNext #pairGate #pairError{color:#8b2a1d;margin-top:6px;min-height:18px}.ecConnectNext #pairGate .mcLoginBottom{border-color:var(--cn-line);margin-top:12px;padding-top:12px}.ecConnectNext #pairGate .mcLoginBottom>span{color:var(--cn-muted);font-size:11px}
+.ecConnectNext #pairGate button:focus-visible,.ecConnectNext .cnSessionBar button:focus-visible{outline:2px solid var(--cn-outline);outline-offset:3px}
+@media(max-width:760px){.ecConnectNext #pairGate:not(.hide){grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;gap:15px;padding:14px max(12px,calc((100% - 470px)/2)) max(18px,env(safe-area-inset-bottom))}.ecConnectNext #pairGate .cnEntryArt{display:none}.ecConnectNext #pairGate .pairCard{grid-column:1;grid-row:2;padding:22px 17px}.ecConnectNext #pairGate .mcLoginHeader{padding-bottom:10px}}
+@media(max-width:360px){.ecConnectNext #pairGate .mcLoginHeader strong{font-size:16px}.ecConnectNext #pairGate .mcLoginHeader button{padding-inline:5px}}
+
+.ecConnectNext #rs:not(.screenClean){background:#1b2b25!important;color:#f7f3e8}
+.ecConnectNext #rs:not(.screenClean) #screenTools{background:#21342c!important;border-bottom:1px solid #445f4f!important;color:#faf6ec}
+.ecConnectNext #rs:not(.screenClean) #rsv{background:#10231c!important;outline:1px solid #54715f;outline-offset:-1px}
+.cnRemoteMark{flex:0 0 auto;display:grid;gap:0;padding-inline:4px 10px;border-right:1px solid #718e7c;color:#edf7e9;min-width:0;white-space:nowrap}
+.cnRemoteMark .cnKicker{font-size:9px;color:#cbd9c6}.cnRemoteMark strong{font-size:16px;letter-spacing:-.025em}.cnRemoteMode{display:inline-flex;align-items:center;min-height:25px;padding:3px 8px;border:1px solid #749583;border-radius:20px;color:#edf7e9;font:650 10px/1.3 ui-monospace,Consolas,monospace;white-space:nowrap}
+.cnRemoteMode[data-view-only=true]{background:#5b4a2e;border-color:#987b4a;color:#fff0cc}
+.ecConnectNext #rs.screenClean .cnRemoteMark,.ecConnectNext #rs.screenClean .cnRemoteMode{display:none}
+.ecConnectNext #rs:not(.screenClean) #remoteSwipeDock{background:#20352c!important;border-color:#587262!important}
+.cnDockTitle{display:none;color:#d8ead9;margin:0;padding:10px 0 4px}
+@media(max-width:520px){.cnRemoteMark{padding-inline:0 5px}.cnRemoteMark strong{font-size:14px}.cnRemoteMark .cnKicker{display:none}.cnRemoteMode{display:none}.ecConnectNext #rs #screenTools{gap:4px;padding-inline:6px!important}}
+@media(min-width:1000px) and (min-height:580px){
+.ecConnectNext #rs:not(.hide):not(.screenClean):not(.typing):not(.phoneRemoteLayout):not(.ecParked):has(>#rsv):has(>#remoteSwipeDock:not(.ecShelfFloating)){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(250px,26%)!important;grid-template-rows:54px minmax(0,1fr)!important;align-items:stretch;gap:10px;padding-right:12px}
+.ecConnectNext #rs:not(.screenClean):not(.typing):not(.phoneRemoteLayout):has(>#remoteSwipeDock:not(.ecShelfFloating))>#screenTools{grid-column:1/-1;grid-row:1;border-radius:12px}
+.ecConnectNext #rs:not(.screenClean):not(.typing):not(.phoneRemoteLayout):has(>#remoteSwipeDock:not(.ecShelfFloating))>#rsv{grid-column:1;grid-row:2;min-height:0!important;height:100%!important;width:100%!important;border-radius:14px;overflow:hidden}
+.ecConnectNext #rs:not(.screenClean):not(.typing):not(.phoneRemoteLayout)>#remoteSwipeDock:not(.ecShelfFloating){grid-column:2;grid-row:2;align-self:start;width:100%!important;max-width:none!important;margin:0!important;border-radius:14px;overflow:auto;max-height:100%!important}
+.ecConnectNext #rs:not(.screenClean):not(.typing):not(.phoneRemoteLayout)>#remoteSwipeDock:not(.ecShelfFloating) .cnDockTitle{display:block;order:-1}
+.ecConnectNext #rs:not(.screenClean):not(.typing):not(.phoneRemoteLayout)>#remoteSwipeDock:not(.ecShelfFloating) .dockQuickKeys{display:flex;flex-wrap:wrap;justify-content:center}
+}

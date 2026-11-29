@@ -34,14 +34,16 @@ function createSharedClipboard({store,directory,apply=async()=>{},now=Date.now}=
   }
   function publicValue(scope,value,after){
     const revision=store.readKey(scope,'clipboard.current').revision;
-    if(!value)return{ok:true,enabled:enabled(scope),images:preferences(scope).images!==false,account:scope,revision,changed:false};
-    const {text,...metadata}=value;const changed=after!==revision;return{ok:true,enabled:enabled(scope),images:preferences(scope).images!==false,account:scope,revision,changed,...metadata,...changed&&value.kind==='text'&&{text},...value.kind==='image'&&{url:'/api/clipboard/image/'+value.hash}};
+    if(preferences(scope).direction==='toPC'||!enabled(scope))return {ok:true,enabled:enabled(scope),sendEnabled:preferences(scope).direction!=='fromPC',images:preferences(scope).images!==false,account:scope,revision,changed:false};
+    if(!value)return{ok:true,enabled:enabled(scope),sendEnabled:preferences(scope).direction!=='fromPC',images:preferences(scope).images!==false,account:scope,revision,changed:false};
+    const {text,...metadata}=value;const changed=after!==revision;return{ok:true,enabled:enabled(scope),sendEnabled:preferences(scope).direction!=='fromPC',images:preferences(scope).images!==false,account:scope,revision,changed,...metadata,...changed&&value.kind==='text'&&{text},...value.kind==='image'&&{url:'/api/clipboard/image/'+value.hash}};
   }
   function snapshot(scope,{after}={}){scopeKey(scope);return serial(scope,async()=>publicValue(scope,await load(scope),after));}
   function serial(scope,work){const previous=queues.get(scope)||Promise.resolve(),next=previous.catch(()=>{}).then(work);queues.set(scope,next);return next.finally(()=>{if(queues.get(scope)===next)queues.delete(scope);});}
   function copy(scope,input,{source='Device',sourceId='device',applyToPC=true,history=true,activityLabel}={}){
     scopeKey(scope);return serial(scope,async()=>{
       if(stopped)throw problem(503,'Clipboard connection is stopping.');if(!enabled(scope))throw problem(409,'Shared clipboard is paused in Settings.');
+      if(applyToPC&&preferences(scope).direction==='fromPC')throw problem(409,'Clipboard is set to PC to device only.');
       if(!input||!['text','image','empty'].includes(input.kind))throw problem(400,'Use text or a picture for the shared clipboard.');
       const id=input.id||crypto.randomUUID();if(typeof id!=='string'||!/^[-a-zA-Z0-9:.]{1,120}$/.test(id))throw problem(400,'Invalid clipboard identifier.');
       const kind=input.kind==='text'&&input.text===''?'empty':input.kind;let text='',bytes=null;
@@ -61,7 +63,7 @@ function createSharedClipboard({store,directory,apply=async()=>{},now=Date.now}=
     });
   }
   async function native(value,{device='PC',history=true}={}){
-    if(value.local||!enabled('owner')||!['text','image','empty'].includes(value.kind)||value.kind==='image'&&!value.data)return;
+    if(value.local||!enabled('owner')||preferences('owner').direction==='toPC'||!['text','image','empty'].includes(value.kind)||value.kind==='image'&&!value.data)return;
     return copy('owner',{...value,id:'pc-'+value.id},{source:device,sourceId:'pc',applyToPC:false,history});
   }
   async function handle(req,res,{pathname,scope,role='owner',device='Device',sourceId='device',readJson,respond}={}){
