@@ -7,11 +7,11 @@ class PhoneControlPolicyTest {
         try{WakeOnLan.packet("not-a-mac");fail("Invalid address accepted")}catch(_:IllegalArgumentException){}
     }
     private val id = "a".repeat(32)
-    @Test fun consentExpiryRevocationAndReplay() {
-        var time = 0L; val policy = PhoneControlPolicy { time }; val tap = PhoneCommand("tap", listOf(PhonePoint(.5,.5)))
+    @Test fun consentRevocationAndReplay() {
+        val policy = PhoneControlPolicy(); val tap = PhoneCommand("tap", listOf(PhonePoint(.5,.5)))
         assertFalse(policy.accept(id,1,1,1,tap));policy.grant(id);assertTrue(policy.accept(id,1,1,1,tap));assertFalse(policy.accept(id,1,1,1,tap))
         assertFalse(policy.accept("b".repeat(32),2,1,1,tap));assertFalse(policy.accept(id,2,1,2,tap));assertTrue(policy.accept(id,2,2,2,tap))
-        time=600000;assertFalse(policy.accept(id,3,2,2,tap));policy.grant(id);policy.revoke();assertFalse(policy.accept(id,3,2,2,tap))
+        assertTrue(policy.accept(id,3,2,2,tap));policy.revoke();assertFalse(policy.accept(id,4,2,2,tap))
     }
     @Test fun commandsRejectInvalidCoordinatesAndBoundTextAndDuration() {
         assertFalse(PhoneCommand("tap",listOf(PhonePoint(Double.NaN,.5))).valid());assertFalse(PhoneCommand("tap",listOf(PhonePoint(1.1,0.0))).valid())
@@ -20,7 +20,7 @@ class PhoneControlPolicyTest {
         assertEquals(1080f,PhonePoint(1.0,1.0).pixels(1081,2401).first);assertEquals(2400f,PhonePoint(1.0,1.0).pixels(1081,2401).second)
     }
     @Test fun pointerUpdatesNeedConsentAndCannotReplayOrSurviveRotation() {
-        val policy=PhoneControlPolicy { 0L };val pointer=PhoneCommand("pointer",listOf(PhonePoint(.2,.8)))
+        val policy=PhoneControlPolicy();val pointer=PhoneCommand("pointer",listOf(PhonePoint(.2,.8)))
         assertTrue(pointer.valid());assertFalse(PhoneCommand("pointer").valid())
         assertFalse(PhoneCommand("pointer",listOf(PhonePoint(-.1,.8))).valid())
         assertFalse(policy.accept(id,1,1,1,pointer));policy.grant(id)

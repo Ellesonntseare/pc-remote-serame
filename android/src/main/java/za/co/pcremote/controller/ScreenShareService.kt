@@ -68,12 +68,11 @@ class ScreenShareService : Service() {
     private var consent: Intent? = null
     private var consentCode = 0
     private var projectionCallback: MediaProjection.Callback? = null
-    private val controlPolicy = PhoneControlPolicy { SystemClock.elapsedRealtime() }
+    private val controlPolicy = PhoneControlPolicy()
     private var pendingControlId: String? = null
     private var controlId: String? = null
     private var resumeProof=""
     private var resumeClientKey=""
-    private var resumeUntil=0L
     private var pendingClientKey=""
     private var controlBusy = false
     @Volatile private var captureGeneration = 0
@@ -93,18 +92,26 @@ class ScreenShareService : Service() {
     private fun updateNotification() { if (!ending) getSystemService(NotificationManager::class.java).notify(104,notification()) }
     private fun endControl(notifyServer: Boolean = true, keepResume:Boolean=false) {
         PhoneControlService.instance?.releaseInput()
-        if(!keepResume){resumeProof="";resumeClientKey="";resumeUntil=0}
+        if(!keepResume){resumeProof="";resumeClientKey=""}
         pendingControlId=null;controlId=null;controlPolicy.revoke();controlBusy=false
         if(notifyServer)socket?.send("{\"type\":\"control-stop\"}")
         emit(JSONObject().put("type","control-state").put("state","off"));updateNotification()
     }
-    private fun respond(id: String, allow: Boolean, resuming:Boolean=false) {
+    private fun respond(id: String, allow: Boolean) {
         if (ending || pendingControlId != id || display == null) return
         val approved=allow && PhoneControlService.instance != null
         pendingControlId=null
-        val duration=if(resuming)(resumeUntil-SystemClock.elapsedRealtime()).coerceIn(1,600000)else 600000L
-        if(approved){controlId=id;controlPolicy.grant(id,duration);resumeUntil=SystemClock.elapsedRealtime()+duration;resumeClientKey=pendingClientKey;resumeProof=java.util.UUID.randomUUID().toString().replace("-","");main.postDelayed({ if(controlId==id)endControl() },duration)}
-        socket?.send(JSONObject().put("type","control-response").put("id",id).put("approved",approved).put("expiresIn",duration).apply{if(approved&&resumeClientKey.isNotEmpty())put("resumeProof",resumeProof)}.toString());updateNotification()
+        if (approved) {
+            controlId = id
+            controlPolicy.grant(id)
+            resumeClientKey = pendingClientKey
+            resumeProof = java.util.UUID.randomUUID().toString().replace("-", "")
+        }
+        socket?.send(JSONObject().put("type", "control-response").put("id", id)
+            .put("approved", approved).put("whileSharing", true).apply {
+                if (approved && resumeClientKey.isNotEmpty()) put("resumeProof", resumeProof)
+            }.toString())
+        updateNotification()
     }
     private fun controlMessage(value: JSONObject) {
         when(value.optString("type")) {
@@ -113,7 +120,7 @@ class ScreenShareService : Service() {
                 pendingControlId=id;pendingClientKey=value.optString("clientKey").takeIf{Regex("^[a-f0-9]{32}$").matches(it)}?:""
                 val proof=value.optString("resumeProof")
                 if(proof.isNotEmpty()){
-                    if(proof==resumeProof&&pendingClientKey==resumeClientKey&&resumeUntil>SystemClock.elapsedRealtime())respond(id,true,true)else respond(id,false)
+                    if(proof==resumeProof&&pendingClientKey==resumeClientKey&&resumeClientKey.isNotEmpty())respond(id,true)else respond(id,false)
                 }else{updateNotification();emit(value);main.postDelayed({if(pendingControlId==id){respond(id,false);endControl(false)}},120000)}
             }
             "control-state" -> {if(value.optString("state")!="active"||value.optString("id")!=controlId)endControl(false,value.optBoolean("reconnect")) else emit(value)}

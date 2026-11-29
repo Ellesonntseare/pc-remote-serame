@@ -16,13 +16,12 @@ data class PhoneCommand(val action: String, val points: List<PhonePoint> = empty
     }
 }
 /** Local consent is required even if a server were to send an unsolicited action. */
-class PhoneControlPolicy(private val now: () -> Long) {
+class PhoneControlPolicy {
     private var id: String? = null
-    private var until = 0L
     private var lastSeq = 0L
-    fun grant(request: String, duration: Long = 600000) { require(Regex("^[a-f0-9]{32}$").matches(request)); id = request; until = now() + duration.coerceIn(1,600000); lastSeq = 0 }
-    fun revoke() { id = null; until = 0; lastSeq = 0 }
-    fun active(request: String) = id == request && now() < until
+    fun grant(request: String) { require(Regex("^[a-f0-9]{32}$").matches(request)); id = request; lastSeq = 0 }
+    fun revoke() { id = null; lastSeq = 0 }
+    fun active(request: String) = id == request
     fun accept(request: String, seq: Long, generation: Int, currentGeneration: Int, command: PhoneCommand): Boolean {
         if (!active(request) || seq <= lastSeq || seq !in 1..1000000 || generation != currentGeneration || !command.valid()) return false
         lastSeq = seq; return true
