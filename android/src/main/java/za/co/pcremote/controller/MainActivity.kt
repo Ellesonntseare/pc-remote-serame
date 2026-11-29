@@ -626,14 +626,23 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     @Deprecated("Android navigation compatibility")
     override fun onBackPressed() {
         if(fullscreenView!=null){hideFullscreen();return}
-        if(remoteFullscreenActive){setRemoteFullscreen(false);web.evaluateJavascript("window.PCRScreenTools?.restoreControls()",null);return}
         if (web.visibility != View.VISIBLE) {
             super.onBackPressed()
             return
         }
-        // Follow the same page stack as the browser before leaving the connection.
-        web.evaluateJavascript("window.PCRPages ? (window.PCRPages.back() ? 'closed' : 'home') : (typeof rs!=='undefined' && rs.on ? (rsClose(), 'closed') : 'home')") { result ->
-            if (result == "\"home\"") showConnect("")
+        // Give phone mirroring first use of Back. The PC viewer has its own fullscreen controls.
+        web.evaluateJavascript("""
+            window.PCRPhoneSharing?.back() ? 'handled' :
+            (${remoteFullscreenActive} ? 'leaveFullscreen' :
+            ((window.PCRPages ? window.PCRPages.back() : (typeof rs!=='undefined' && rs.on && (rsClose(), true))) ? 'closed' :
+            (window.PCRPhoneSharing?.publishing ? 'background' : 'home')))
+        """.trimIndent()) { result ->
+            when (result) {
+                "\"leaveFullscreen\"" -> { setRemoteFullscreen(false); web.evaluateJavascript("window.PCRScreenTools?.restoreControls()", null) }
+                "\"background\"" -> moveTaskToBack(true)
+                "\"home\"" -> showConnect("")
+                else -> Unit
+            }
         }
     }
 
