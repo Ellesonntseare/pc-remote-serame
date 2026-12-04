@@ -266,6 +266,7 @@ html.appBooting .app{visibility:hidden}html.appBooting #pairGate{visibility:hidd
     <div class="typeActions"><button type="button" class="sendText hide" id="sendText" onclick="rsSendText()">Paste into PC</button><button type="button" id="newField" onclick="rsNewField()">New field</button><button type="button" id="readClipboard" onclick="rsReadClipboard()">Paste from phone</button><button type="button" onclick="rsTypeKey(8)">⌫ Backspace</button><button type="button" onclick="rsTypeKey(13)">↵ Enter</button></div>
     <p id="typeStatus" role="status" aria-live="polite"></p>
   </section>
+  <aside id="rsCaptureNotice" role="status" hidden>Screen paused. If Windows is asking for approval, answer on the PC. The picture will return when sharing resumes.</aside>
   <div class="rsview" id="rsv"><canvas id="rsc" tabindex="0" aria-label="Remote PC screen. Click to control it with your mouse and keyboard."></canvas></div>
   <div class="rskeys hide" id="rsk" onmousedown="event.preventDefault()"></div>
   <div class="rsbar rsbot" onmousedown="event.preventDefault()"><button id="rsm" onclick="rsMode()" aria-pressed="true" title="Switch to Touch">Trackpad</button><button onclick="qc('click l')">Left</button><button onclick="qc('click r')">Right</button><button id="rsKeyboard" onclick="rsToggleKeyboard()" aria-controls="typePanel" aria-expanded="false">Keyboard</button><button id="keyToggle" onclick="rsToggleKeys()">Hide keys</button><button onclick="rsPrefsOpen()" aria-label="Customize controls">⚙ Controls</button></div>
@@ -387,6 +388,7 @@ function rsResetPrefs(){window.PCRCursor?.resetSize();shortcuts=DEFAULT_SHORTCUT
 rsRenderShortcuts();
 function rsTypingDirty(){return liveTyping && !live.paused && (composing || typeBusy || live.keys.length || $('typeText').value!==live.sent)}
 function rsCanPoint(){
+  if(rs.on&&!$('rsCaptureNotice').hidden)return false;
   if(window.PCRHoldControl&&!window.PCRHoldControl.can('pc'))return false;
   if(window.PCRCanAccess&&!window.PCRCanAccess('control'))return false;
   if(typeBusy||rsTypingDirty()) {msg('Wait for the typing to finish before changing the PC field.');return false;}
@@ -436,7 +438,7 @@ async function rsRun(){
   if(!rs.on)return;
   window.PCRInputTransport?.stop();
   if(rs.ab)rs.ab.abort();
-  rs.m=null;window.PCRScreenTools?.connecting();
+  rs.m=null;$('rsCaptureNotice').hidden=true;window.PCRScreenTools?.connecting();
   window.PCRCursor?.reset();
   window.PCRPrecisionLens?.connecting();
   const ab=rs.ab=new AbortController();
@@ -460,8 +462,15 @@ async function rsRun(){
       packets.feed(value,(t,p)=>{
         if(t===1){rs.m=JSON.parse(new TextDecoder().decode(p));window.PCRScreenTools?.metadata();window.PCRInputTransport?.start();rsScheduleLive();}
         else if(t===3)frameId=JSON.parse(new TextDecoder().decode(p)).id;
-        else if(t===0||t===5){window.dispatchEvent(new CustomEvent('pcr:screen-traffic',{detail:{bytes:p.byteLength,frame:true}}));if(t===0)window.PCRCursor?.reset();rsFrame(p,frameId,ab,t);frameId=null;}
-        else if(t===6){const state=JSON.parse(new TextDecoder().decode(p));window.PCRCursor?.report(state);window.PCRPrecisionLens?.report(state);if(screenRenderer.base!==null)window.PCRScreenTools?.frame();}
+        else if(t===4){
+          const status=JSON.parse(new TextDecoder().decode(p));
+          if(status.error==='Capture unavailable'&&!window.PCRRemoteVideo?.active&&$('rsCaptureNotice').hidden){
+            $('rsCaptureNotice').hidden=false;
+            rsPauseLive('Screen paused. Check the PC before continuing to type.');
+          }
+        }
+        else if(t===0||t===5){$('rsCaptureNotice').hidden=true;window.dispatchEvent(new CustomEvent('pcr:screen-traffic',{detail:{bytes:p.byteLength,frame:true}}));if(t===0)window.PCRCursor?.reset();rsFrame(p,frameId,ab,t);frameId=null;}
+        else if(t===6){const state=JSON.parse(new TextDecoder().decode(p));window.PCRCursor?.report(state);window.PCRPrecisionLens?.report(state);if(screenRenderer.base!==null&&$('rsCaptureNotice').hidden)window.PCRScreenTools?.frame();}
       });
     }
   }catch(e){if(e.name==='AbortError'||rs.ab!==ab)return;}

@@ -83,6 +83,7 @@ async function fixture(options={}){
     get streamId(){return screen?.metadata.streamId;},
     emitFrame(){activeAgent.stdout.write(packet(0,{sample:'frame'}));},
     emitRegion(base,keyframe){const payload=Buffer.alloc(22);payload[0]=Number(keyframe);payload.writeUInt32BE(base,1);payload.writeUInt32BE(1920,5);payload.writeUInt32BE(1080,9);payload[21]=42;const header=Buffer.alloc(5);header[0]=5;header.writeUInt32BE(payload.length,1);activeAgent.stdout.write(Buffer.concat([header,payload]));},
+    emitCaptureStatus(value){activeAgent.stdout.write(packet(4,value));},
     emitCursor(){activeAgent.stdout.write(packet(6,{x:300,y:200,visible:true}));},
     packets(target=screen){const data=Buffer.concat(target.chunks),packets=[];let offset=0;while(offset+5<=data.length){const size=data.readUInt32BE(offset+1);if(offset+5+size>data.length)break;const type=data[offset],payload=data.subarray(offset+5,offset+5+size);packets.push({type,data:type===5?{keyframe:payload[0]===1,base:payload.readUInt32BE(1)}:JSON.parse(payload.toString())});offset+=5+size;}return packets;}
   };
@@ -186,6 +187,19 @@ test('region streaming recovers a keyframe skipped by a slow viewer',async t=>{
   f.emitRegion(2,false);await pause(20);assert.equal(f.packets().filter(p=>p.type===5).length,2,'patches from a missing base must be skipped');
   f.emitRegion(3,true);f.emitRegion(3,false);await until(()=>f.packets().filter(p=>p.type===5).length===4);
   assert.deepEqual(f.packets().filter(p=>p.type===5).map(p=>p.data),[{keyframe:true,base:1},{keyframe:false,base:1},{keyframe:true,base:3},{keyframe:false,base:3}]);
+});
+
+test('capture failures reach the screen once per interruption and idle frames stay quiet',async t=>{
+  const f=await fixture();t.after(()=>f.close());
+  const screen=await f.openScreen('/api/screen?regions=1');
+  const control=await f.openScreen('/api/screen?regions=1&controlOnly=1');
+  const failure={error:'Capture unavailable'};
+  f.emitCaptureStatus({});f.emitCaptureStatus(failure);f.emitCaptureStatus(failure);
+  f.emitRegion(1,true);f.emitCaptureStatus(failure);f.emitFrame();
+  await until(()=>f.packets(screen).some(p=>p.type===0));
+  const received=f.packets(screen).filter(p=>p.type===4);
+  assert.deepEqual(received.map(p=>p.data),[failure,failure]);
+  assert.equal(f.packets(control).filter(p=>p.type===4).length,0);
 });
 
 test('a new region viewer gets a fresh base and a legacy viewer switches back to full JPEGs',async t=>{

@@ -39,7 +39,7 @@ function createFileTransfers({directory,journalDirectory,maxBytes=2*1024*1024*10
   for(const item of roots.values())if(item.kind!=='drive')watchFolder(item.directory);watchFolder(root);
   function locate(name){const parts=relativePath(name).split('/'),chosen=roots.get(parts[0]);if(parts[0].startsWith('@')&&!chosen)throw problem(404,'This PC location is unavailable.');return {base:chosen?.directory||root,parts:chosen?parts.slice(1):parts};}
   if(!Number.isSafeInteger(maxBytes)||maxBytes<1)throw Error('maxFileBytes must be a positive integer');
-  const target=name=>{const {base,parts}=locate(name),file=path.resolve(base,...parts);if(file!==base&&!file.startsWith(base+path.sep))throw problem(400,'Invalid filename');return file;};
+  const target=name=>{const {base,parts}=locate(name),file=path.resolve(base,...parts);const relative=path.relative(base,file);if(relative==='..'||relative.startsWith('..'+path.sep)||path.isAbsolute(relative))throw problem(400,'Invalid filename');return file;};
   async function safeTarget(name,create=false){
     const {base,parts}=locate(name);let parent=base;const baseStat=await fsp.lstat(base);if(!baseStat.isDirectory()||baseStat.isSymbolicLink())throw problem(400,'This PC location is unavailable.');
     for(const part of parts.slice(0,-1)){

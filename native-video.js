@@ -15,12 +15,12 @@ const PROFILES={low:{width:854,fps:12,bitrate:800},med:{width:1280,fps:20,bitrat
 function createNativeVideo({root,auth,sessions,sessionExpiry,enabled=true,spawnImpl=spawn,platform=process.platform,ffmpegPath,capturePath}={}){
   const {createEncoderSelector,encodingArgs,mp4EncodingArgs,LABELS}=require('./video-encoders'),selector=createEncoderSelector({spawnImpl});
   const wss=new WebSocketServer({noServer:true,maxPayload:1024,perMessageDeflate:false}),peers=new Set();let closed=false;
-  function upgrade(req,socket,head,token,preset='auto',windowSource=null,mse=false){
+  function upgrade(req,socket,head,token,preset='auto',windowSource=null,mse=false,internet=false){
     wss.handleUpgrade(req,socket,head,async ws=>{
       if(closed||!enabled||platform!=='win32'||!Object.hasOwn(PROFILES,preset)){ws.close(1013,'Native video unavailable');return;}
       if(windowSource)for(const previous of [...peers])if(previous.token===token)previous.stop();
       if(peers.size>=2){ws.close(1013,'Native video unavailable');return;}
-      const peer={ws,token,children:[],stopped:false};peers.add(peer);const profile=PROFILES[preset];let generation=0,expiry=()=>{},startTimer=null,ping=null;
+      const peer={ws,token,children:[],stopped:false};peers.add(peer);const profile=internet&&preset==='auto'?{width:960,fps:20,bitrate:1400}:PROFILES[preset];let generation=0,expiry=()=>{},startTimer=null,ping=null;
       function killChildren(){for(const child of peer.children.splice(0)){child.stdin?.destroy();child.stdout?.destroy();try{child.kill();}catch{}}}
       const stop=()=>{if(peer.stopped)return;peer.stopped=true;generation++;peers.delete(peer);clearTimeout(startTimer);clearInterval(ping);expiry();killChildren();if(ws.readyState===WebSocket.OPEN)ws.close(1000,'Video stopped');};
       peer.stop=stop;const fail=message=>{if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'error',message}));stop();};

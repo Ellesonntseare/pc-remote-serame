@@ -401,7 +401,20 @@ function createApp(options={}) {
             }
           } catch(e){console.error('Invalid desktop input acknowledgement:',e.message);}
           return;
-        } else if(pkt[0]===4){captureRequested=false;requestVideoFrame();return;}
+        } else if(pkt[0]===4){
+          captureRequested=false;
+          if(len>2 && JSON.parse(pkt.subarray(5).toString('utf8')).error==='Capture unavailable'){
+            let notified=false;
+            for(const viewer of viewers){
+              if(viewer.controlOnly||viewer.capturePaused||!viewer.res.writable||viewer.busy)continue;
+              viewer.busy=!viewer.res.write(pkt);
+              viewer.capturePaused=true;
+              notified=true;
+            }
+            if(notified&&regionMode&&agent.stdin.writable)agent.stdin.write('refresh\n');
+          }
+          requestVideoFrame();return;
+        }
         else if(pkt[0]===6){
           for(const v of viewers)if(v.regions){
             const ws=v.feedbackSocket;
@@ -426,6 +439,7 @@ function createApp(options={}) {
             if(!v.regions||(!keyframe&&v.regionBase!==frameBase))continue;
             if(keyframe)v.regionBase=frameBase;
           }else v.regionBase=null;
+          v.capturePaused=false;
           if(v.feedbackSocket)v.inFlight.set(id,Date.now());
           v.busy=!v.res.write(v.feedbackSocket?Buffer.concat([marker,pkt]):pkt);
         }
@@ -899,8 +913,9 @@ function createApp(options={}) {
         if(!enabled||!requiresHeader(req))return respond(res,403,{error:'Screen sharing disabled'});
         const query=new URL(req.url,'http://localhost').searchParams,preset=query.get('p')||'med';
         if(!PRESETS[preset])return respond(res,400,{error:'Invalid quality setting'});
-        const maxWidth=preset==='auto'&&query.has('maxWidth')?Number(query.get('maxWidth')):null;
+        let maxWidth=preset==='auto'&&query.has('maxWidth')?Number(query.get('maxWidth')):null;
         if(maxWidth!==null&&(!Number.isInteger(maxWidth)||maxWidth<320||maxWidth>8192))return respond(res,400,{error:'Invalid screen size preference'});
+        if(viaTunnel&&preset==='auto')maxWidth=Math.min(maxWidth??960,960);
         if(!startAgent(preset,maxWidth))return respond(res,503,{error:'Desktop agent unavailable. Build it on Windows using start.bat.'});
         res.writeHead(200,{'Content-Type':'application/octet-stream','Cache-Control':'no-store, no-transform','X-PCR-Monitor-Compatibility':selectedMonitor?'1':'0','X-Accel-Buffering':'no','X-Content-Type-Options':'nosniff'});
         res.socket.setNoDelay(true);
@@ -973,7 +988,7 @@ function createApp(options={}) {
       let windowSource=null;if(params.has('window')){if(!permits(token,'apps'))return rejectUpgrade(socket,403,'Window presentation was not approved');try{windowSource=nativeFeatures.presentationApp(params.get('window'));}catch(error){return rejectUpgrade(socket,error.status||400,'Choose the window again');}}
       if(params.has('monitor')){if(params.has('window'))return rejectUpgrade(socket,400,'Choose one display source.');try{windowSource=secondScreen.source(token,params.get('monitor'));}catch{return rejectUpgrade(socket,400,'Start Second screen again.');}}
       if(selectedMonitor&&!windowSource)return rejectUpgrade(socket,409,'Use compatibility capture for the selected monitor');
-      return nativeVideo.upgrade(req,socket,head,token,preset,windowSource,params.get('mse')==='1');
+      return nativeVideo.upgrade(req,socket,head,token,preset,windowSource,params.get('mse')==='1',isTunnelRequest(req));
     }
     if(pathname==='/api/phone-audio'){
       if(sessions.get(token)?.role!=='owner')return rejectUpgrade(socket,403,'Only the paired PC owner can stream audio to this PC');
