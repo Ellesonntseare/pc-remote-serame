@@ -22,7 +22,7 @@ class AppUpdateService:Service(){
     private fun notification(message:String,percent:Int?=null,ready:File?=null):Notification {
         val manager=getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(NotificationChannel("app-updates","App updates",NotificationManager.IMPORTANCE_LOW))
-        val builder=Notification.Builder(this,"app-updates").setSmallIcon(R.drawable.ic_notification).setContentTitle("Elleson Connect update").setContentText(message).setOnlyAlertOnce(true).setOngoing(ready==null&&running)
+        val builder=Notification.Builder(this,"app-updates").setSmallIcon(R.drawable.ic_notification).setContentTitle("Elleson Hub update").setContentText(message).setOnlyAlertOnce(true).setOngoing(ready==null&&running)
         if(percent!=null)builder.setProgress(100,percent,false)
         if(ready!=null){val open=PendingIntent.getActivity(this,61,Intent(this,AppUpdateActivity::class.java).putExtra("file",ready.absolutePath),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE);builder.setContentIntent(open).addAction(Notification.Action.Builder(null,"Install update",open).build()).setAutoCancel(true)}
         else if(running){val stop=PendingIntent.getService(this,62,Intent(this,AppUpdateService::class.java).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE);builder.addAction(Notification.Action.Builder(null,"Cancel",stop).build())}

@@ -17,7 +17,7 @@ object TrustedOrigin {
         val port = if (uri.port == -1) if (scheme == "https") 443 else 80 else uri.port
         when {
             uri.userInfo != null || port !in 1..65535 -> null
-            scheme == "https" && host == "remote.teamtrader.co.za" && port == 443 -> "https://remote.teamtrader.co.za"
+            scheme == "https" && host == "hub.teamtrader.co.za" && port == 443 -> "https://hub.teamtrader.co.za"
             scheme == "http" && host != null && privateIp(host) -> "http://$host:$port"
             else -> null
         }

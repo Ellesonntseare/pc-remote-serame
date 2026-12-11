@@ -208,7 +208,7 @@ class ScreenShareService : Service() {
             current.registerCallback(projectionCallback!!, worker)
             val dimensions = screenDimensions()
             configureReader(dimensions.first, dimensions.second)
-            display = current.createVirtualDisplay("Elleson Connect guest screen", imageWidth, imageHeight, resources.displayMetrics.densityDpi,
+            display = current.createVirtualDisplay("Elleson Hub guest screen", imageWidth, imageHeight, resources.displayMetrics.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, worker)
             emit(JSONObject().put("type", "sharing"))
             main.postDelayed({ if (!ending && framesSent == 0L) finish("No screen frames arrived. Stop sharing and approve the entire screen again.") }, 10000)

@@ -104,7 +104,7 @@ internal class BiometricSignIn(private val activity:FragmentActivity,private val
     fun enable(origin:String){
         if(!available()){emit(origin,state(origin).getString("message"));return}
         verifyOwner(origin){android.app.AlertDialog.Builder(activity).setTitle("Enable fingerprint / face sign-in?")
-            .setMessage("Unlock this phone's saved Elleson Connect sign-in with Android biometrics. Use Remember me to keep a sign-in across PC restarts. Your fingerprint or face data stays with Android.")
+            .setMessage("Unlock this phone's saved Elleson Hub sign-in with Android biometrics. Use Remember me to keep a sign-in across PC restarts. Your fingerprint or face data stays with Android.")
             .setNegativeButton("Cancel",null).setPositiveButton("Enable"){_,_->authenticate(origin,true)}.show()}
     }
     private fun authenticate(origin:String,enroll:Boolean=false){
@@ -141,7 +141,7 @@ internal class BiometricSignIn(private val activity:FragmentActivity,private val
             override fun onAuthenticationError(code:Int,message:CharSequence){if(!foreground||!gate.current(attempt))return;busy=false;label?.text=if(code==BiometricPrompt.ERROR_LOCKOUT||code==BiometricPrompt.ERROR_LOCKOUT_PERMANENT)"Android temporarily locked biometrics. Use your PC password or PIN." else "Authentication cancelled. Tap the fingerprint to try again, or use your password.";emit(origin,"Biometric authentication did not complete. Password sign-in is available.")}
             override fun onAuthenticationFailed(){if(!foreground||!gate.current(attempt))return;label?.text="Not recognized. Try the sensor again."}
         })
-        try{prompt!!.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(if(enroll)"Enable Elleson Connect biometrics" else "Unlock Elleson Connect").setSubtitle("Confirm with your enrolled fingerprint or supported face unlock")
+        try{prompt!!.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(if(enroll)"Enable Elleson Hub biometrics" else "Unlock Elleson Hub").setSubtitle("Confirm with your enrolled fingerprint or supported face unlock")
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG).setNegativeButtonText("Cancel").build(),BiometricPrompt.CryptoObject(operation))}
         catch(_:Exception){busy=false;gate.lock();label?.text="Android could not start biometrics. Use your PC password or PIN.";emit(origin,"Android could not start biometric authentication.")}
     }

@@ -137,7 +137,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         findViewById<Button>(R.id.connectionHealth).setOnClickListener{reportConnectionHealth(false)}
         FolderSync.events={runOnUiThread{folderSyncEvent()}}
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).addPrimaryClipChangedListener(clipboardListener)
-        findViewById<TextView>(R.id.appVersion).text="Elleson Connect "+packageManager.getPackageInfo(packageName,0).versionName.orEmpty()
+        findViewById<TextView>(R.id.appVersion).text="Elleson Hub "+packageManager.getPackageInfo(packageName,0).versionName.orEmpty()
         address = findViewById(R.id.ipAddress)
         portField = findViewById(R.id.port)
         // An IP is text, not a decimal number. Numeric decimal key listeners
@@ -175,7 +175,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         findViewById<Button>(R.id.connect).setOnClickListener {
             startLocalConnection(address.text.toString(),portField.text.toString().trim().toIntOrNull()?:7666)
         }
-        findViewById<Button>(R.id.connectWebsite).setOnClickListener { connectTo("https://remote.teamtrader.co.za") }
+        findViewById<Button>(R.id.connectWebsite).setOnClickListener { connectTo("https://hub.teamtrader.co.za") }
         PhoneAudioService.events={value->runOnUiThread{if(!isFinishing&&!isDestroyed&&value.optString("origin")==selectedOrigin&&isAllowed(web.url?:""))web.evaluateJavascript("window.dispatchEvent(new CustomEvent('pcr:phone-audio',{detail:$value}))",null)}}
         TransferService.events={value->runOnUiThread{if(!isFinishing&&!isDestroyed&&value.optString("origin")==selectedOrigin&&isAllowed(web.url?:""))web.evaluateJavascript("window.dispatchEvent(new CustomEvent('pcr:transfer-queue',{detail:$value}))",null)}}
         AppUpdateService.events={value->runOnUiThread{if(!isFinishing&&!isDestroyed&&value.optString("origin")==selectedOrigin&&isAllowed(web.url?:""))web.evaluateJavascript("window.dispatchEvent(new CustomEvent('pcr:app-update',{detail:$value}))",null)}}
@@ -260,7 +260,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 if(isAllowed(url)){val capabilities=JSONObject().put("biometricSignIn",true).put("routeRecovery",true).put("automaticRoute",automaticRoute()).put("localConnection",true).put("localDiscovery",true).put("clipboardSync",true).put("sharedClipboard",true).put("serameKeyboard",true).put("folderSync",true).put("widgets",true).put("homeMiniWindow",true).put("remoteFullscreen",true).put("miniWindow",packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)).put("virtualMicOutput",true).put("deviceId",prefs.getString("syncDeviceId","")).put("deviceName",android.os.Build.MANUFACTURER+" "+android.os.Build.MODEL).put("localMedia",true).put("phoneAudio",true).put("phonePlaybackAudio",Build.VERSION.SDK_INT>=29).put("nativeTransfers",true).put("transferActions",true).put("appUpdates",true).put("phoneScreenSharing",true).put("secondScreen",true).put("fastLocal",true).put("secondScreenPreferences",runCatching{JSONObject(prefs.getString("secondScreenPreferences","{}")?:"{}")}.getOrDefault(JSONObject())).put("displayWidth",resources.displayMetrics.widthPixels).put("displayHeight",resources.displayMetrics.heightPixels).put("smooth60",SecondScreenDevice.supports60(this@MainActivity)).put("version",packageManager.getPackageInfo(packageName,0).versionName);view.evaluateJavascript("window.PCRNativeCapabilities=$capabilities;window.dispatchEvent(new Event('pcr:native-ready'));",null);PhoneAudioService.status();deliverShortcut()}
             }
             override fun onReceivedError(view: WebView, request: WebResourceRequest, e: WebResourceError) {
-                if (request.isForMainFrame) showConnect("Can't reach this PC. Keep the phone and PC on the same Wi-Fi, run start.bat on the PC, and allow Elleson Connect through Windows Firewall on the Private network. Check the IP and port shown in the host window.")
+                if (request.isForMainFrame) showConnect("Can't reach this PC. Keep the phone and PC on the same Wi-Fi, run start.bat on the PC, and allow Elleson Hub through Windows Firewall on the Private network. Check the IP and port shown in the host window.")
             }
         }
         if (savedInstanceState != null) {
@@ -298,10 +298,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 val probe=java.net.URL("http://$ip:$port/api/ping").openConnection() as HttpURLConnection;connection=probe
                 probe.connectTimeout=1800;probe.readTimeout=2200;probe.instanceFollowRedirects=false;probe.setRequestProperty("X-PCR","1");probe.setRequestProperty("Accept","application/json")
                 val code=probe.responseCode
-                if(code!=200)throw IllegalStateException(if(code==403)"The PC rejected local access. Restart the updated Windows host with local access enabled." else "This address did not respond as Elleson Connect (HTTP $code). Check the IP and port.")
-                val output=java.io.ByteArrayOutputStream();probe.inputStream.use{input->val buffer=ByteArray(2048);while(true){val count=input.read(buffer);if(count<0)break;if(output.size()+count>16384)throw IllegalStateException("This address is not a Elleson Connect host.");output.write(buffer,0,count)}}
-                val result=JSONObject(output.toString("UTF-8"));if(!result.optBoolean("ok")||!result.has("requirePassword")&&!result.has("requirePin"))throw IllegalStateException("This address is not a Elleson Connect host.")
-            }catch(e:Exception){failure=if(e is IllegalStateException)e.message else "Can't reach $ip:$port. Use the same Wi-Fi, keep the PC host running, and allow Node/Elleson Connect on your Windows Private network."}finally{connection?.disconnect()}
+                if(code!=200)throw IllegalStateException(if(code==403)"The PC rejected local access. Restart the updated Windows host with local access enabled." else "This address did not respond as Elleson Hub (HTTP $code). Check the IP and port.")
+                val output=java.io.ByteArrayOutputStream();probe.inputStream.use{input->val buffer=ByteArray(2048);while(true){val count=input.read(buffer);if(count<0)break;if(output.size()+count>16384)throw IllegalStateException("This address is not a Elleson Hub host.");output.write(buffer,0,count)}}
+                val result=JSONObject(output.toString("UTF-8"));if(!result.optBoolean("ok")||!result.has("requirePassword")&&!result.has("requirePin"))throw IllegalStateException("This address is not a Elleson Hub host.")
+            }catch(e:Exception){failure=if(e is IllegalStateException)e.message else "Can't reach $ip:$port. Use the same Wi-Fi, keep the PC host running, and allow Node/Elleson Hub on your Windows Private network."}finally{connection?.disconnect()}
             runOnUiThread{
                 if(isFinishing||isDestroyed||generation!=connectionGeneration)return@runOnUiThread
                 findViewById<Button>(R.id.connect).isEnabled=true
@@ -381,7 +381,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     "discover-local" -> nearby?.start()
                     "sync-clipboard-read" -> readSyncClipboard(value.optBoolean("force"))
                     "sync-clipboard-apply" -> applySyncClipboard(value.optString("text"))
-                    "pin-widget" -> {val manager=android.appwidget.AppWidgetManager.getInstance(this);if(manager.isRequestPinAppWidgetSupported)manager.requestPinAppWidget(android.content.ComponentName(this,RemoteWidget::class.java),null,null)else Toast.makeText(this,"Long-press your home screen, open Widgets, and choose Elleson Connect.",Toast.LENGTH_LONG).show()}
+                    "pin-widget" -> {val manager=android.appwidget.AppWidgetManager.getInstance(this);if(manager.isRequestPinAppWidgetSupported)manager.requestPinAppWidget(android.content.ComponentName(this,RemoteWidget::class.java),null,null)else Toast.makeText(this,"Long-press your home screen, open Widgets, and choose Elleson Hub.",Toast.LENGTH_LONG).show()}
                     "folder-sync-pc-change" -> {selectedOrigin?.let{origin->FolderSync.pairs(this).filter{it.optString("origin")==origin&&it.optBoolean("enabled")}.forEach{FolderSync.runNow(this,it.getString("id"))}}}
                     "folder-sync-host" -> {selectedOrigin?.let{FolderSync.connect(this,value.optString("hostId"),it,CookieManager.getInstance().getCookie(it).orEmpty())}}
                     "folder-sync-status" -> {selectedOrigin?.let{FolderSync.updateCookie(this,it,CookieManager.getInstance().getCookie(it).orEmpty())};folderSyncEvent()}
@@ -464,13 +464,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             val binding=cached ?: if(origin!=null&&!cookie.isNullOrEmpty())ConnectionRoutes.bind(origin,cookie) else null
             val local=if(origin?.startsWith("http://")==true)origin else binding?.local?.firstOrNull()?:savedLocal
             val website=if(origin?.startsWith("https://")==true)origin else binding?.website
-                ?:if(fromWeb) null else "https://remote.teamtrader.co.za"
+                ?:if(fromWeb) null else "https://hub.teamtrader.co.za"
             val localPing=ConnectionRoutes.ping(local)
             val webPing=ConnectionRoutes.ping(website)
             val localAdvice=ConnectionRoutes.advice(local,localPing,true)
             val webAdvice=ConnectionRoutes.advice(website,webPing,false)
             val any=localPing.reachable||webPing.reachable
-            val host=if(any)"Reachable" else "Unreachable. Make sure the PC is awake and Elleson Connect Host is running."
+            val host=if(any)"Reachable" else "Unreachable. Make sure the PC is awake and Elleson Hub Host is running."
             runOnUiThread {
                 if(isDestroyed||isFinishing||generation!=connectionGeneration)return@runOnUiThread
                 if(fromWeb&&origin==selectedOrigin&&isAllowed(web.url?:"")){
@@ -720,7 +720,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         if(packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)){
             entered=runCatching{enterPictureInPictureMode(miniParams(width,height,canHomeMini()))}.getOrDefault(false)
         }
-        if(!entered)miniWindowEvent(false,if(notifyFailure)"Allow Picture-in-picture for Elleson Connect in Android app settings, then try again."else"")
+        if(!entered)miniWindowEvent(false,if(notifyFailure)"Allow Picture-in-picture for Elleson Hub in Android app settings, then try again."else"")
     }
 
     private fun miniWindowEvent(active:Boolean,message:String=""){
@@ -786,7 +786,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val origin=selectedOrigin?:return;if(items.length()==0||!isAllowed(web.url?:""))return
         val cookie=CookieManager.getInstance().getCookie(origin).orEmpty();if(!cookie.contains("pc_remote_session="))return
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),510)
-        try{startForegroundService(Intent(this,TransferService::class.java).setAction(TransferService.ADD).putExtra("origin",origin).putExtra("cookie",cookie).putExtra("items",items.toString()))}catch(_:Exception){Toast.makeText(this,"Open Elleson Connect and retry the transfer.",Toast.LENGTH_LONG).show()}
+        try{startForegroundService(Intent(this,TransferService::class.java).setAction(TransferService.ADD).putExtra("origin",origin).putExtra("cookie",cookie).putExtra("items",items.toString()))}catch(_:Exception){Toast.makeText(this,"Open Elleson Hub and retry the transfer.",Toast.LENGTH_LONG).show()}
     }
     private fun transferReady(){
         val origin=selectedOrigin?:return;if(!isAllowed(web.url?:""))return
@@ -850,8 +850,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val id=ScreenShareService.pendingControl()?:return
         if(!hasWindowFocus() || isFinishing || controlDialog?.isShowing==true)return
         val enabled=PhoneAccess.controlEnabled
-        controlDialog=AlertDialog.Builder(this).setTitle("Allow Elleson Connect to control this phone?")
-            .setMessage(if(enabled)"Allow PC mouse control, clicks, scrolling, Back, Home and replacing text in selected fields for this session (up to 10 minutes). Stop control anytime from the sharing notification." else "Enable Elleson Connect phone control in Android Accessibility settings, then return here and approve this request. This lets your PC mouse control other apps on your phone.")
+        controlDialog=AlertDialog.Builder(this).setTitle("Allow Elleson Hub to control this phone?")
+            .setMessage(if(enabled)"Allow PC mouse control, clicks, scrolling, Back, Home and replacing text in selected fields for this session (up to 10 minutes). Stop control anytime from the sharing notification." else "Enable Elleson Hub phone control in Android Accessibility settings, then return here and approve this request. This lets your PC mouse control other apps on your phone.")
             .setNegativeButton("Decline"){_,_->ScreenShareService.respondControl(id,false);controlDialog=null}
             .setPositiveButton(if(enabled)"Allow control" else "Open settings"){_,_->
                 controlDialog=null
@@ -880,7 +880,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
     private fun applySyncClipboard(text:String){
         if(!isAllowed(web.url?:"")||text.length>250000||!window.decorView.hasWindowFocus())return
-        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Elleson Connect",text));clipboardDirty=false
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Elleson Hub",text));clipboardDirty=false
         getSharedPreferences("pc_remote_android",MODE_PRIVATE).edit().putString("clip_"+clipboardHash(selectedOrigin.orEmpty()),clipboardHash(text)).apply()
     }
     private fun shortcutIntent(value:Intent?){

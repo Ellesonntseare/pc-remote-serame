@@ -25,5 +25,5 @@ class AppUpdateActivity:Activity(){
         finish()
     }
     @Deprecated("Android activity result bridge")
-    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){super.onActivityResult(requestCode,resultCode,data);if(requestCode==31){if(packageManager.canRequestPackageInstalls())offer()else{Toast.makeText(this,"Allow app updates from Elleson Connect when you want to install this update.",Toast.LENGTH_LONG).show();finish()}}}
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){super.onActivityResult(requestCode,resultCode,data);if(requestCode==31){if(packageManager.canRequestPackageInstalls())offer()else{Toast.makeText(this,"Allow app updates from Elleson Hub when you want to install this update.",Toast.LENGTH_LONG).show();finish()}}}
 }

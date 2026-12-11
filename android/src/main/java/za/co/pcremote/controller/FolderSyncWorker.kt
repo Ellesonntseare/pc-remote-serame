@@ -37,7 +37,7 @@ class FolderSyncWorker(context:Context,params:WorkerParameters):Worker(context,p
     private fun encoded(text:String)=URLEncoder.encode(text,"UTF-8")
     private fun check(){if(isStopped)throw IOException("Sync paused")}
     private fun builder(route:String)=Request.Builder().url(pair.getString("origin")+route).header("X-PCR","1").header("Cookie",pair.getString("cookie"))
-    private fun execute(builder:Request.Builder):Response{check();val next=client.newCall(builder.build());call=next;return next.execute().also{if(it.code==401||it.code==403){it.close();throw IllegalStateException("Open Elleson Connect and sign in to resume folder sync.")}}}
+    private fun execute(builder:Request.Builder):Response{check();val next=client.newCall(builder.build());call=next;return next.execute().also{if(it.code==401||it.code==403){it.close();throw IllegalStateException("Open Elleson Hub and sign in to resume folder sync.")}}}
     private fun responseJson(response:Response):JSONObject{val text=response.body?.string().orEmpty();if(text.length>4*1024*1024)throw IOException("Folder listing is too large");val value=runCatching{JSONObject(text)}.getOrElse{if(!response.isSuccessful)throw SyncHttpFailure(response.code,"PC connection interrupted (${response.code})");throw IOException("PC returned an incomplete response",it)};if(!response.isSuccessful)throw SyncHttpFailure(response.code,value.optString("error","Sync request failed"));return value}
     private fun json(route:String,body:JSONObject?=null):JSONObject{val b=builder(route);if(body!=null)b.post(body.toString().toRequestBody("application/json".toMediaType()));return execute(b).use(::responseJson)}
     private fun save(){val stream=ledgerFile.startWrite();try{stream.write(ledger.toString().toByteArray());ledgerFile.finishWrite(stream)}catch(e:Exception){ledgerFile.failWrite(stream);throw e}}
@@ -98,7 +98,7 @@ class FolderSyncWorker(context:Context,params:WorkerParameters):Worker(context,p
                 if(current!=null&&latest!=null)ledger.put(relative,JSONObject().put("local",localCheckpoint).put("remote",latest.optString("etag")));save()
                 if(current!=null&&fingerprint(localInfo(current.uri))!=localCheckpoint)throw IOException("Phone file changed while syncing. Sync will retry.")
             };FolderSync.status(applicationContext,id,"Up to date · $changed file(s) updated");Result.success()
-        }catch(e:IllegalStateException){FolderSync.status(applicationContext,id,e.message?:"Open Elleson Connect to continue sync");Result.success()}catch(e:Exception){FolderSync.status(applicationContext,id,if(isStopped)"Paused" else e.message?:"Waiting for the PC");if(isStopped)Result.success()else Result.retry()}
+        }catch(e:IllegalStateException){FolderSync.status(applicationContext,id,e.message?:"Open Elleson Hub to continue sync");Result.success()}catch(e:Exception){FolderSync.status(applicationContext,id,if(isStopped)"Paused" else e.message?:"Waiting for the PC");if(isStopped)Result.success()else Result.retry()}
     }
     override fun onStopped(){call?.cancel();super.onStopped()}
 }
