@@ -17,7 +17,7 @@ internal class SendToPhone:Form
     sealed record Target(string Id,string Name,bool Online){public override string ToString()=>Name+(Online?" · connected":" · offline");}
     public SendToPhone(string hostRoot,IEnumerable<string> selected)
     {
-        root=hostRoot;Text="Send to phone · Elleson Connect";ClientSize=new Size(640,660);MinimumSize=new Size(540,580);StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.Dpi;AllowDrop=true;HostTheme.Window(this);
+        root=hostRoot;Text="Send to phone · Elleson Hub";ClientSize=new Size(640,660);MinimumSize=new Size(540,580);StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.Dpi;AllowDrop=true;HostTheme.Window(this);
         http.DefaultRequestHeaders.Add("X-PCR","1");http.DefaultRequestHeaders.UserAgent.ParseAdd("EllesonConnect-Windows-SendTo/2.3.2");
         var panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=8,Padding=new Padding(24)};
         foreach(var height in new[]{62,62,44,0,30,88,100,24})panel.RowStyles.Add(height==0?new RowStyle(SizeType.Percent,100):new RowStyle(SizeType.Absolute,height));Controls.Add(panel);
@@ -58,14 +58,14 @@ internal class SendToPhone:Form
             var data=await Call("/api/host/targets");if(closing)return;var previous=(targets.SelectedItem as Target)?.Id;string? remembered=null;try{remembered=JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(root,"send-to-phone-preferences.json")))?["target"]?.GetValue<string>();}catch{}
             targets.Items.Clear();if(data["devices"] is JsonArray devices)foreach(var device in devices){if(device?["platform"]?.GetValue<string>()!="android")continue;targets.Items.Add(new Target(device["id"]!.GetValue<string>(),device["name"]!.GetValue<string>(),device["online"]?.GetValue<bool>()==true));}
             var choices=targets.Items.Cast<Target>().ToArray();var selected=Array.FindIndex(choices,item=>item.Id==(previous??remembered));if(selected<0&&choices.Length==1)selected=0;if(selected<0&&choices.Count(item=>item.Online)==1)selected=Array.FindIndex(choices,item=>item.Online);targets.SelectedIndex=selected;
-            send.Enabled=targets.SelectedItem!=null;status.Text=choices.Length==0?"Open Elleson Connect on your phone, connect to this PC, then click Refresh.":"Choose your phone and send. Files save automatically on the phone; no download button is needed.";
-        }catch{if(!closing){signedIn=false;status.Text="Start the Elleson Connect host, then click Refresh.";}}finally{if(!closing)refresh.Enabled=true;}
+            send.Enabled=targets.SelectedItem!=null;status.Text=choices.Length==0?"Open Elleson Hub on your phone, connect to this PC, then click Refresh.":"Choose your phone and send. Files save automatically on the phone; no download button is needed.";
+        }catch{if(!closing){signedIn=false;status.Text="Start the Elleson Hub host, then click Refresh.";}}finally{if(!closing)refresh.Enabled=true;}
     }
     async Task Deliver()
     {
         if(files.Count==0&&string.IsNullOrWhiteSpace(text.Text)){status.Text="Add a file or write a message.";return;}if(targets.SelectedItem is not Target target){status.Text="Choose the receiving phone first.";return;}
         delivering=true;send.Enabled=choose.Enabled=remove.Enabled=targets.Enabled=text.Enabled=refresh.Enabled=false;progress.Visible=true;status.Text="Preparing delivery for "+target.Name+"…";
-        try{await Call("/api/host/send",new{files=files.ToArray(),text=text.Text,target=target.Id});if(closing)return;try{await File.WriteAllTextAsync(Path.Combine(root,"send-to-phone-preferences.json"),new JsonObject{["target"]=target.Id}.ToJsonString());}catch{}files.Clear();text.Clear();RefreshFiles();status.Text="Queued for "+target.Name+". Files save automatically when Elleson Connect is connected on your phone. Check its transfer notification for progress.";}
+        try{await Call("/api/host/send",new{files=files.ToArray(),text=text.Text,target=target.Id});if(closing)return;try{await File.WriteAllTextAsync(Path.Combine(root,"send-to-phone-preferences.json"),new JsonObject{["target"]=target.Id}.ToJsonString());}catch{}files.Clear();text.Clear();RefreshFiles();status.Text="Queued for "+target.Name+". Files save automatically when Elleson Hub is connected on your phone. Check its transfer notification for progress.";}
         catch(Exception ex){if(!closing)status.Text=ex is TaskCanceledException?"Delivery timed out. Check your devices before retrying.":ex.Message;}
         finally{delivering=false;if(!closing){choose.Enabled=targets.Enabled=text.Enabled=refresh.Enabled=true;send.Enabled=targets.SelectedItem!=null;remove.Enabled=fileList.SelectedItems.Count>0;progress.Visible=false;}}
     }

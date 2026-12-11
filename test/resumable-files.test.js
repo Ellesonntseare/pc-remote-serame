@@ -96,3 +96,38 @@ test('duplicate names preserve every completed file and logout discards only tha
   assert.equal(first.name,'same.txt');assert.equal(second.name,'same (1).txt');assert.equal((await f.request('/api/files/download?name=same.txt')).bytes.toString(),'first');
   const owner=(await create(f,'pending.zip',10)).json,other=(await f.request('/api/files/uploads',{method:'POST',token:'replacement',body:{name:'other.zip',size:10}})).json;await f.revoke('owner');assert.equal((await resume(f,owner)).status,404);assert.equal((await resume(f,other)).status,200);assert.equal((await f.request('/api/files')).json.total,2);
 });
+
+// Exercise the actual browser transfer loop against the HTTP host, including
+// acknowledgements lost after durable writes and disconnects before a write.
+const browserSource=require('node:fs').readFileSync(path.resolve(__dirname,'../public/file-transfers.js'),'utf8');
+const transferChunks=require('node:vm').runInNewContext('('+browserSource.slice(browserSource.indexOf('async function transferChunks'),browserSource.indexOf('  function chunk('))+')');
+test('browser reconciles dropped PUT responses and lost final acknowledgement without duplicating bytes',async t=>{
+ const f=await fixture(t,{privateJournal:true}),bytes=crypto.randomBytes(3*1024*1024+31),upload=(await create(f,'Recovered.bin',bytes.length)).json;
+ let attempt=0,checks=0,confirmed=0,tick=0;
+ const result=await transferChunks({upload,size:bytes.length,active:()=>true,wait:async()=>{},now:()=>tick,
+  write:async(start,end)=>{
+   assert.equal(start,confirmed);
+   const drop=Object.assign(Error('offline'),{interrupted:true});
+   if(++attempt===1)throw drop;
+   const response=await put(f,upload.id,start,bytes.subarray(start,end));
+   assert.equal(response.status,200);tick+=100;
+   if(attempt===2||end===bytes.length)throw drop;
+   return response.json;
+  },
+  receipt:async()=>{checks++;return (await f.request('/api/files/uploads/'+upload.id)).json;},
+  checkpoint:value=>{confirmed=value;}
+ });
+ assert.equal(checks,3);assert.equal(confirmed,bytes.length);assert.equal(result.complete,true);
+ assert.deepEqual(await fs.readFile(path.join(f.directory,'Recovered.bin')),bytes);
+});
+test('retry is bounded and cancellation prevents further requests',async()=>{
+ for(const cancel of [false,true]){
+  let active=true,probes=0,writes=0;
+  await assert.rejects(transferChunks({upload:{received:0,chunkBytes:1024},size:1024,active:()=>active,now:()=>0,
+   write:async()=>{writes++;throw Object.assign(Error('offline'),{interrupted:true})},
+   receipt:async()=>{probes++;return {ok:true,size:1024,received:0}},
+   wait:async()=>{if(cancel)active=false}
+  }),cancel?/stopped/:/offline/);
+  assert.equal(probes,cancel?0:3);assert.equal(writes,cancel?1:4);
+ }
+});

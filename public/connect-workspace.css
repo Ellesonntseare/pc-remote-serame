@@ -40,3 +40,58 @@ html.ecFlow.ecConnectNext{--cn-ink:#1b2923;--cn-paper:#f1f0ea;--cn-surface:#fcfb
 .ecConnectNext #rs:not(.screenClean):not(.typing):not(.phoneRemoteLayout)>#remoteSwipeDock:not(.ecShelfFloating) .cnDockTitle{display:block;order:-1}
 .ecConnectNext #rs:not(.screenClean):not(.typing):not(.phoneRemoteLayout)>#remoteSwipeDock:not(.ecShelfFloating) .dockQuickKeys{display:flex;flex-wrap:wrap;justify-content:center}
 }
+/* Elleson Hub shared navigation and device directory */
+html.ecFlow body[data-ec-environment]{--ec-accent:#50f5d8;--ec-ink:#f6f8ff;--ec-carbon:#060c19;--ec-muted:#b8c5d8;--ec-line:#314054;--ec-surface:#111b2b;--ec-raised:#182639;background:#060c19!important}
+html.ecFlow body .app:has(#ecHome){padding:0!important;max-width:none!important}
+html.ecFlow body .app:has(#ecHome) .topbar,html.ecFlow body #ecHome>:not(.ecStart,.phoneHomeContent),html.ecFlow body #ecHome .phoneHomeContent>:not(.ecStart),html.ecFlow body #ecControlsPage>:is(header,.ecControlsIntro,.heroactions,.workspaceHomeEmpty,.pcrPageNav){display:none!important}
+html.ecFlow body #ecHome,html.ecFlow body #ecControlsPage[open]{box-sizing:border-box!important;display:block!important;max-height:none!important;min-height:0!important;overflow:auto!important;padding:22px 14px calc(95px + env(safe-area-inset-bottom))!important;margin:0 auto!important;background:#060c19!important;color:#f6f8ff!important;border:0!important;border-radius:0!important;width:100%!important;max-width:none!important;height:100dvh!important;animation:none!important}
+html.ecFlow body #ecControlsPage[open]{inset:0!important;position:fixed!important}
+.ecStart,.ecDirectory,#ecControlsPage #homePanels{max-width:520px;margin:auto;font:16px/1.35 'Segoe UI',system-ui,sans-serif;letter-spacing:0}
+.ecWord,.ecTitle,.ecLine,.ecHost,.ecRecent div div{display:flex;align-items:center;gap:11px}
+.ecWord{font-size:21px;font-weight:650;margin:0 6px 24px}
+.ecWord svg{width:44px;color:#50f5d8}
+.ecTitle{font-size:28px;font-weight:700;justify-content:space-between;margin:0 6px 14px;letter-spacing:-.6px}
+html.ecFlow body :is(.ecStart,.ecDirectory) button{display:flex;align-items:center;margin:0;padding:0;gap:13px;color:#f7faff;font:inherit;text-align:left;letter-spacing:0;text-transform:none;background:none;border:0;box-shadow:none;width:100%;border-radius:0;cursor:pointer;min-height:0}
+html.ecFlow body :is(.ecStart,.ecDirectory) button[hidden]{display:none!important}
+html.ecFlow body .ecTitle button{color:#52ffdc;font:600 16px 'Segoe UI',sans-serif;border:1px solid;border-radius:9px;padding:6px 12px;width:auto}
+html.ecFlow body .ecStart :is(.ecPC,.ecDevice),.ecRecent>div,.ecRows{background:linear-gradient(120deg,#142032,#0c1422);border:1px solid #415067;border-radius:15px;overflow:hidden}
+html.ecFlow body .ecStart .ecPC{display:block}
+.ecPC img{display:block;width:100%;aspect-ratio:1.68;object-fit:cover;mask-image:linear-gradient(black 84%,transparent)}
+.ecLine{padding:8px 16px 15px}
+.ecLine>span:first-child,.ecRows button>span,.ecRecent div span{flex:1;overflow-wrap:anywhere}
+.ecStart strong,.ecDirectory strong{font-size:19px;font-weight:650;display:block}
+.ecPC strong{font-size:23px}
+.ecStart small,.ecDirectory small{display:block;font-size:15px;color:#becadc;margin-top:3px}
+.ecStart i,.ecHost i{display:inline-block;width:10px;height:10px;border-radius:50%;background:#a7b2c3;margin-right:8px}
+.ecLive i{background:#20f598;box-shadow:0 0 12px #00eba588}
+.ecLine svg,.ecHost svg,.ecRecent svg,.ecRows svg{width:22px;height:22px;flex:none}
+html.ecFlow body .ecStart .ecDevice{padding:17px;margin-top:14px;font-weight:600}
+.ecDevice span{flex:1}
+.ecDevice svg:first-child,.ecRecent svg{color:#77fce4}
+.ecStart .ecRecent h2{font:650 21px 'Segoe UI',sans-serif;margin:24px 6px 12px;letter-spacing:0}
+.ecRecent>div{padding:12px 16px}
+.ecRecent div div{min-height:43px}
+.ecRecent div div+div,.ecRows button+button{border-top:1px solid #354255!important}
+.ecRecent time{font-size:14px;color:#bcc9db}
+.ecHost{margin:0 6px 24px;font-size:19px}
+.ecHost i{margin:0}
+.ecRows{padding:0 14px}
+html.ecFlow body .ecRows button{min-height:clamp(84px,11.8dvh,115px);padding:12px 0}
+.ecRows svg:first-child{color:#77fce4;width:48px;height:48px;padding:10px;box-sizing:border-box;background:linear-gradient(135deg,#20454f,#102531);border-radius:12px;border:1px solid #365e66}
+.ecExtras{margin-top:36px}
+html.ecFlow body .ecExtras button{padding:14px;border-bottom:1px solid #314054}
+html.ecFlow body #ecNavigation.ecNavigation:not([hidden]){position:fixed!important;inset:auto 0 0!important;margin:0!important;padding:6px 0 calc(8px + env(safe-area-inset-bottom))!important;display:grid!important;grid-template-columns:repeat(5,1fr)!important;grid-template-rows:1fr!important;height:auto!important;width:100%!important;max-width:none!important;min-height:0!important;translate:none!important;transform:none!important;border-radius:0!important;background:#080f1e!important;border:0!important;border-top:1px solid #435167!important;opacity:1!important;box-shadow:none!important;z-index:9999}
+html.ecFlow body #ecNavigation>:not([data-ec-go]),html.ecFlow body #ecNavigation::before,html.ecFlow body #ecNavigation::after,html.ecFlow body #ecNavigation button::before,html.ecFlow body #ecNavigation button::after{display:none!important}
+html.ecFlow body #ecNavigation button[data-ec-go]{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;transform:none!important;translate:none!important;padding:4px 0!important;min-width:0!important;width:100%!important;height:60px!important;background:none!important;color:#ecf2ff!important;box-shadow:none!important;border:none!important}
+html.ecFlow body #ecNavigation button[aria-current=page]{color:#58fce0!important}
+html.ecFlow body #ecNavigation button[data-ec-go] :is(span,svg){display:block!important;opacity:1!important;color:inherit!important;transform:none!important;position:static!important;font:500 13px 'Segoe UI',sans-serif;text-transform:none;letter-spacing:0}
+html.ecFlow body #ecNavigation button[data-ec-go] svg{width:25px!important;height:25px!important}
+
+html.ecFlow body #ecHome .phoneHomeContent{display:contents!important}
+html.ecFlow body .app:has(#ecHome) #main{margin:0!important;padding:0!important}
+html.ecFlow body #ecControlsPage #homePanels{padding-bottom:36px!important}
+
+html.ecFlow body #ecControlsPage .ecDirectory .ecNoMatch{display:none!important}
+.ecDirectory input[type=search]{width:100%;border:1px solid #68e5d2;border-radius:12px;color:white;background:#0b2029;padding:12px;margin:0 0 18px}
+#ecNavigation progress{position:absolute;width:80%;bottom:0;height:4px;accent-color:#50f5da}
+html.ecFlow body .ecStart button.ecPC:disabled{opacity:1;cursor:default}

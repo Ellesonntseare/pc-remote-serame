@@ -49,7 +49,7 @@
       if (version !== generation) return;
       const reachable = ping.ok === true && typeof ping.requirePassword === 'boolean';
       const key = location.protocol === 'https:' ? 'website' : 'local';
-      checks = {host: reachable ? `Reachable · ${Date.now()-started} ms` : 'Unreachable. Make sure the PC is awake and Elleson Connect Host is running.', [key]:reachable ? 'Reachable on this connection.' : key==='website'?'Check that the tunnel is connected on the PC.':'Connect to the same network and check Windows Firewall.'};
+      checks = {host: reachable ? `Reachable · ${Date.now()-started} ms` : 'Unreachable. Make sure the PC is awake and Elleson Hub Host is running.', [key]:reachable ? 'Reachable on this connection.' : key==='website'?'Check that the tunnel is connected on the PC.':'Connect to the same network and check Windows Firewall.'};
       paint();
       if (window.PCRNativeCapabilities?.routeRecovery) native({type:'connection-health'});
       else status.textContent = reachable ? 'PC responded.' : 'PC did not respond.';
@@ -96,7 +96,7 @@
 
     const restart = document.createElement('dialog');
     restart.className = 'nativeDialog';restart.setAttribute('aria-labelledby','restartTitle');
-    restart.innerHTML = '<h2 id="restartTitle">Restarting your PC</h2><p role="status" data-restart-status></p><p>Elleson Connect will check for your PC. If Windows asks you to sign in on the PC, do that to start the host.</p><button type="button" data-restart-close>Keep using the app</button>';
+    restart.innerHTML = '<h2 id="restartTitle">Restarting your PC</h2><p role="status" data-restart-status></p><p>Elleson Hub will check for your PC. If Windows asks you to sign in on the PC, do that to start the host.</p><button type="button" data-restart-close>Keep using the app</button>';
     document.body.append(restart);
     const restartStatus = restart.querySelector('[data-restart-status]');
     restart.querySelector('button').onclick = () => restart.close();

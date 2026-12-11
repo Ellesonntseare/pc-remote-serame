@@ -8,8 +8,8 @@ function selectRelease(rows){
  for(const row of rows.filter(row=>!row.draft&&version(row.tag_name)).sort((a,b)=>newer(a.tag_name,b.tag_name)?-1:newer(b.tag_name,a.tag_name)?1:0)){
   const name=version(row.tag_name).join('.'),assets={};
   for(const [kind,file,limit]of [['android','Elleson-Connect-Android-'+name+'.apk',100*1024*1024],['phoneAccess','Elleson-Connect-Phone-Access-'+name+'.apk',100*1024*1024],['windows','Elleson-Connect-Host-Setup-'+name+'.exe',512*1024*1024]]){
-   const asset=row.assets?.find(item=>item.name===file),digest=/^sha256:([a-f0-9]{64})$/i.exec(asset?.digest||'');
-   if(asset&&Number.isSafeInteger(asset.id)&&asset.id>0&&Number.isSafeInteger(asset.size)&&asset.size>0&&asset.size<=limit&&digest)assets[kind]={id:asset.id,name:file,size:asset.size,sha256:digest[1].toLowerCase()};
+   const asset=row.assets?.find(item=>item.name===file.replace('Elleson-Connect-','Elleson-Hub-'))||row.assets?.find(item=>item.name===file),digest=/^sha256:([a-f0-9]{64})$/i.exec(asset?.digest||'');
+   if(asset&&Number.isSafeInteger(asset.id)&&asset.id>0&&Number.isSafeInteger(asset.size)&&asset.size>0&&asset.size<=limit&&digest)assets[kind]={id:asset.id,name:asset.name,size:asset.size,sha256:digest[1].toLowerCase()};
   }
   if(assets.android)return {version:name,tag:row.tag_name,assets};
  }

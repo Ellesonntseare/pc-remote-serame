@@ -32,7 +32,7 @@
     failure.querySelector('[data-observed]').textContent=Number.isInteger(data.matched)?'The capture matched '+data.matched+' of '+data.samples+' test points; '+data.required+' were required. Capture restarts: '+data.restarts+'.':'';
     failure.querySelector('[data-restored]').textContent=data.displayRestored===true?'PC display restored: the privacy covers have been removed.':'The host has not confirmed the display state. If it is still covered, press Ctrl + Alt + Shift + P on the PC.';
     failure.querySelector('[data-limit]').textContent='These details identify the failed check. Windows may not report the underlying driver or graphics cause.';
-    const lines=['Elleson Connect — Privacy diagnostic',message||'No error description',...Object.entries(data).filter(([key])=>key!=='events'&&key!=='message').map(([key,value])=>key+': '+value)];
+    const lines=['Elleson Hub — Privacy diagnostic',message||'No error description',...Object.entries(data).filter(([key])=>key!=='events'&&key!=='message').map(([key,value])=>key+': '+value)];
     if(Array.isArray(data.events))lines.push('Capture checks: '+JSON.stringify(data.events));
     failure.querySelector('textarea').value=lines.join('\n');failure.querySelector('[data-copy-status]').textContent='';
     const parent=document.fullscreenElement||document.body;if(failure.parentElement!==parent)parent.append(failure);

@@ -1,10 +1,10 @@
-# Internet access at remote.teamtrader.co.za
+# Internet access at hub.teamtrader.co.za
 
-The Elleson Connect application and Cloudflare Tunnel must run on the same Windows PC. The PC must stay awake, signed in and connected. This update adds the app password `serame`, remembered login, file transfer and text clipboard support.
+The Elleson Hub application and Cloudflare Tunnel must run on the same Windows PC. The PC must stay awake, signed in and connected. This update adds the app password `serame`, remembered login, file transfer and text clipboard support.
 
 ## Update the Windows host
 
-Close previous Elleson Connect hosts, including older copies in other folders. Extract the updated source, copy your existing `config.json` if needed, and run **start-cloudflare.bat**. It preserves other configuration values, sets `tunnelHostname` to `remote.teamtrader.co.za`, enables `allowLan`, builds the Windows agent and starts one host on port 7666 for both the tunnel and private local network.
+Close previous Elleson Hub hosts, including older copies in other folders. Extract the updated source, copy your existing `config.json` if needed, and run **start-cloudflare.bat**. It preserves other configuration values, sets `tunnelHostname` to `hub.teamtrader.co.za`, enables `allowLan`, builds the Windows agent and starts one host on port 7666 for both the tunnel and private local network.
 
 The connector can keep its existing route when it already uses that origin port. A Cloudflare 502 response means the connector could not get a valid response from the origin; check that this host is running and that the route reaches the same PC and port.
 
@@ -12,10 +12,10 @@ The connector can keep its existing route when it already uses that origin port.
 
 | Setting | Value |
 | --- | --- |
-| Public hostname | remote.teamtrader.co.za |
+| Public hostname | hub.teamtrader.co.za |
 | Service type | HTTP |
 | Origin service | 127.0.0.1:7666 |
-| HTTP Host Header | remote.teamtrader.co.za |
+| HTTP Host Header | hub.teamtrader.co.za |
 | Protect with Access | Your existing Access application |
 
 The connector still uses loopback. Cloudflare provides HTTPS to the browser; the connector-to-app hop stays on the same PC. LAN requests are separately restricted to private source addresses and a matching local host address. Set `allowLan: false` and restart to bind only to loopback. Do not forward the origin port from your router.
@@ -25,7 +25,7 @@ Keep your existing Cloudflare Access policy on this hostname. The app does not i
 ## Sign in and verify
 
 1. Open the HTTPS hostname and complete your existing Cloudflare sign-in if requested.
-2. On the Elleson Connect screen, sign in with **serame**. Remember me keeps the app login for 30 days; Cloudflare can still ask for its own sign-in when its session expires.
+2. On the Elleson Hub screen, sign in with **serame**. Remember me keeps the app login for 30 days; Cloudflare can still ask for its own sign-in when its session expires.
 3. Check Remote screen, mouse movement, Trackpad/Touch, keyboard and quality switching. A real phone/network check is needed for perceived lag.
 4. In Files & text, send a small file, download it, and test Text in both directions using Notepad and the PC clipboard.
 5. The former Install to phone footer has been removed. Update the Android APK separately when native features change.

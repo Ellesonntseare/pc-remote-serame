@@ -10,13 +10,13 @@
   function installHelp(){
     let dialog=document.getElementById('installHelp');
     if(!dialog){dialog=document.createElement('dialog');dialog.id='installHelp';document.body.append(dialog);}
-    const title=document.createElement('h2');title.id='installHelpTitle';title.textContent='Install Elleson Connect';
+    const title=document.createElement('h2');title.id='installHelpTitle';title.textContent='Install Elleson Hub';
     dialog.setAttribute('aria-labelledby',title.id);
     const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
     const steps=document.createElement('p');
     steps.textContent=ios?'Open this page in Safari, tap Share, then Add to Home Screen and Add.':'Open your browser menu and choose Install app or Add to Home screen. On Android, Chrome supports the install prompt.';
     const note=document.createElement('p');
-    note.textContent=window.isSecureContext?'The installed app still needs an internet connection and your Windows host running.':'For installation, open https://remote.teamtrader.co.za in your browser. The installed app needs an internet connection and your Windows host running.';
+    note.textContent=window.isSecureContext?'The installed app still needs an internet connection and your Windows host running.':'For installation, open https://hub.teamtrader.co.za in your browser. The installed app needs an internet connection and your Windows host running.';
     const close=document.createElement('button');close.type='button';close.textContent='Got it';close.addEventListener('click',()=>{if(typeof dialog.close==='function')dialog.close();else dialog.removeAttribute('open');});
     dialog.replaceChildren(title,steps,note,close);
     if(typeof dialog.showModal==='function'){if(!dialog.open)dialog.showModal();}else dialog.setAttribute('open','');
@@ -24,7 +24,7 @@
   window.addEventListener('beforeinstallprompt',event=>{
     event.preventDefault();installPrompt=event;updateButton();
   });
-  window.addEventListener('appinstalled',()=>{installed=true;installPrompt=null;updateButton();notify('Elleson Connect installed.');});
+  window.addEventListener('appinstalled',()=>{installed=true;installPrompt=null;updateButton();notify('Elleson Hub installed.');});
   standalone.addEventListener?.('change',updateButton);
   async function install(){
     if(isInstalled())return updateButton();

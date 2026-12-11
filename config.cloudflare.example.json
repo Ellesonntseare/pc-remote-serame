@@ -2,5 +2,5 @@
   "screen": true,
   "requirePin": false,
   "delaySeconds": 10,
-  "tunnelHostname": "remote.teamtrader.co.za"
+  "tunnelHostname": "hub.teamtrader.co.za"
 }

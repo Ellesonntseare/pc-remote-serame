@@ -143,12 +143,54 @@
   function tab(text){el('filesTab').setAttribute('aria-selected',String(!text));el('textTab').setAttribute('aria-selected',String(text));el('filesPane').hidden=text;el('textPane').hidden=!text;dialog.classList.toggle('filesTextActive',text);dialog.scrollTop=0;}
   el('filesTab').addEventListener('click',()=>tab(false));el('textTab').addEventListener('click',()=>tab(true));
   el('filesFolder').addEventListener('click',async()=>{try{const r=await api('/api/files/open-folder',{method:'POST',body:'{}'});status(r.ok?'Transfer folder opened on your PC. Add files there to download them here.':r.error,!r.ok);}catch{status('Could not open the folder. Its location is shown below the file list.',true);}});
+  // A timed-out PUT may already be durable. Query its receipt before resending.
+  async function transferChunks({upload,size,write,receipt,active,checkpoint,wait,now}){
+    const maximum=upload.chunkBytes, minimum=Math.min(256*1024,maximum);
+    if(!Number.isSafeInteger(maximum)||maximum<1)throw Error('Invalid host chunk limit.');
+    let budget=maximum,result=upload,retries=0;
+    const check=()=>{if(!active())throw Error('Transfer stopped.');};
+    while(result.received<size){
+      check();
+      const start=result.received,end=Math.min(start+budget,size),began=now();
+      if(!Number.isSafeInteger(start)||start<0)throw Error('Invalid upload position.');
+      try{
+        result=await write(start,end);
+        check();
+        if(result.received!==end)throw Error('Unexpected upload position. Check the saved transfer.');
+        const elapsed=now()-began;
+        if(elapsed>2400)budget=Math.max(minimum,Math.floor(budget/2));
+        else if(elapsed<650)budget=Math.min(maximum,budget*2);
+      }catch(error){
+        if(!error.interrupted)throw error;
+        budget=Math.max(minimum,Math.floor(budget/2));
+        let state;
+        while(!state){
+          check();
+          if(retries>=3)throw error;
+          await wait(500*2**retries++);
+          check();
+          try{state=await receipt();}catch{continue;}
+          check();
+          if(!state.ok){
+            if(state.status===409||state.status>=500){state=null;continue;}
+            throw Error(state.error||'Sign in to resume the transfer.');
+          }
+          if(state.size!==size||(state.received!==start&&state.received!==end))
+            throw Error('The saved upload changed. Check the transfer before resuming.');
+        }
+        result=state;
+      }
+      if(result.received>start){retries=0;checkpoint(result.received);}
+    }
+    return result;
+  }
+
   function chunk(upload,file,start,end,job){
     return new Promise((resolve,reject)=>{
       const started=performance.now(),xhr=job.xhr=new XMLHttpRequest();xhr.open('PUT','/api/files/uploads/'+upload.id+'?offset='+start);xhr.setRequestHeader('X-PCR','1');xhr.setRequestHeader('Content-Type','application/octet-stream');xhr.timeout=180000;
       xhr.upload.addEventListener('progress',e=>{if(e.lengthComputable){const loaded=Math.min(file.size,start+e.loaded);el('filesProgressBar').value=file.size?100*loaded/file.size:100;el('filesProgressLabel').textContent=size(loaded)+' / '+size(file.size);publishTransfer(job.index,{percent:file.size?100*loaded/file.size:100,state:'sending',bytesPerSecond:e.loaded/Math.max(.05,(performance.now()-started)/1000)});}});
       xhr.onload=()=>{job.xhr=null;let data;try{data=JSON.parse(xhr.responseText);}catch{return reject(Error('The host did not accept this upload. Sign in again and retry.'));}if(xhr.status>=200&&xhr.status<300&&data.ok)resolve(data);else reject(Object.assign(Error(data.error||'Upload failed.'),data));};
-      xhr.onerror=()=>reject(Error('Connection interrupted. Tap Resume batch to continue from the last saved chunk.'));xhr.ontimeout=()=>reject(Error('Upload timed out. Tap Resume batch when the connection improves.'));xhr.onabort=()=>reject(Error(job.cancelled?'Upload cancelled.':'Upload paused. Tap Resume batch to continue.'));xhr.send(file.slice(start,end));
+      xhr.onerror=xhr.ontimeout=()=>{job.xhr=null;reject(Object.assign(Error('Connection interrupted. Tap Resume batch to continue.'),{interrupted:true}));};xhr.onabort=()=>reject(Error(job.cancelled?'Upload cancelled.':'Upload paused. Tap Resume batch to continue.'));xhr.send(file.slice(start,end));
     });
   }
   async function send(list,resuming=null,locations=null,replaceETag=null,conflict=null){
@@ -177,8 +219,13 @@
           if(job.epoch!==authEpoch)throw Error('Account changed. Transfer stopped.');saved={id:upload.id,resumeSecret:upload.resumeSecret,name:file.name,relativePath,size:file.size,modified:file.lastModified,fingerprint:identity,received:upload.received,expires:upload.expires};pending.unshift(saved);savePending();
         }
         if(job.epoch!==authEpoch)throw Error('Account changed. Transfer stopped.');fileCache.set(upload.id,file);job.id=upload.id;el('filesProgressBar').value=file.size?100*upload.received/file.size:100;job.percent=el('filesProgressBar').value;publishSummary();el('filesProgressLabel').textContent=size(upload.received)+' / '+size(file.size);
-        let response=upload,offset=upload.received;
-        while(offset<file.size&&!job.cancelled&&!job.paused){response=await chunk(upload,file,offset,Math.min(file.size,offset+upload.chunkBytes),job);if(job.epoch!==authEpoch)throw Error('Account changed. Transfer stopped.');offset=response.received;saved.received=offset;savePending(false);}
+        const response=await transferChunks({
+          upload,size:file.size,active:()=>job.epoch===authEpoch&&!job.cancelled&&!job.paused,
+          write:(start,end)=>chunk(upload,file,start,end,job),
+          receipt:()=>api('/api/files/uploads/'+upload.id,{cache:'no-store',signal:AbortSignal.timeout(8000)}),
+          checkpoint:offset=>{saved.received=offset;savePending(false);},
+          wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),now:()=>performance.now()
+        });
         if(job.cancelled)throw Error('Upload cancelled.');if(job.paused)throw Error('Upload paused. Resume the batch when ready.');if(!response.complete)throw Error('The PC did not finish this file. Use Resume / Retry to check it.');forgetPending(upload.id);job.id=null;job.receiptId=null;completed++;job.nextIndex=index+1;publishTransfer(job.index,{percent:100,state:'complete',savedName:response.file?.name?.split('/').at(-1)},true);if(row){row.dataset.state='complete';row.querySelector('small').textContent='Sent';if(response.file?.name&&window.PCRAuth?.role==='owner'){const reveal=document.createElement('button');reveal.type='button';reveal.className='filesSmallButton';reveal.textContent='Show in PC folder';reveal.onclick=async()=>{reveal.disabled=true;try{const result=await api('/api/files/reveal',{method:'POST',body:JSON.stringify({name:response.file.name})});status(result.ok?'File selected on your PC.':result.error,!result.ok);}finally{reveal.disabled=false;}};row.append(reveal);}}resuming=null;replaceETag=null;conflict=null;
       }
       status(completed+' '+(completed===1?'file sent':'files sent')+' to your PC.');

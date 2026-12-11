@@ -96,7 +96,7 @@
   if(nativeAvailable())window.PCRAndroid.onmessage=event=>{
     if(!window.PCRAuth?.signedIn||(!nativePending&&!nativeSharing))return;
     let value;try{value=JSON.parse(event.data);}catch{return;}
-    if(value.type==='sharing'){nativePending=false;nativeSharing=true;starting=false;q('[data-share]').hidden=true;q('[data-stop]').hidden=false;status.textContent='Your entire phone screen is live. You can go back, go Home, or open another app while sharing. To end it, tap Stop sharing or use the Elleson Connect notification.';}
+    if(value.type==='sharing'){nativePending=false;nativeSharing=true;starting=false;q('[data-share]').hidden=true;q('[data-stop]').hidden=false;status.textContent='Your entire phone screen is live. You can go back, go Home, or open another app while sharing. To end it, tap Stop sharing or use the Elleson Hub notification.';}
     else if(value.type==='frame'&&nativeSharing&&typeof value.data==='string'&&value.data.length<=1400000&&/^[A-Za-z0-9+/]+=*$/.test(value.data)&&Number.isInteger(value.width)&&Number.isInteger(value.height)&&value.width>0&&value.height>0&&value.width<=1920&&value.height<=1920){dimensions={width:value.width,height:value.height};image.src='data:image/jpeg;base64,'+value.data;image.hidden=false;empty.hidden=true;draw();}
     else if(value.type==='mark'&&nativeSharing)applyMark(value);
     else if(value.type==='reconnecting'&&nativeSharing)status.textContent=value.message;
@@ -149,7 +149,7 @@
   }
   select.addEventListener('change',()=>{resumeProofs.delete(watching);resetControl();watching=preferredShare=select.value;resumeAttempted='';hideFrame();send({type:'watch',id:watching});});
   async function start(){
-    if(phoneSharingDisabled()){status.textContent='Phone screen sharing requires the optional Elleson Connect Phone Access app.';return;}
+    if(phoneSharingDisabled()){status.textContent='Phone screen sharing requires the optional Elleson Hub Phone Access app.';return;}
     if(starting||stream||nativeSharing||owner)return;const version=epoch;starting=true;q('[data-share]').disabled=true;
     if(nativeAvailable()){nativePending=true;q('[data-stop]').hidden=false;status.textContent='Approve sharing your entire phone screen in Android’s prompt. If asked, choose Entire screen.';nativeSend({type:'start'});return;}
     if(!navigator.mediaDevices?.getDisplayMedia){starting=false;q('[data-share]').disabled=false;status.textContent='Open the Android app to share your phone.';return;}
@@ -252,7 +252,7 @@
     owner=viewing;
     dialog.classList.toggle('androidPhoneViewer',owner&&nativeAvailable());
     q('h2').textContent=owner?'Phone control':nativeAvailable()?'PC mouse on phone':'Share your screen';
-    q('.guestScreenHint').textContent=owner?(nativeAvailable()?'Choose the sharing phone and request control. After approval, Android Back goes back on that phone.':'Control your phone with the mouse. Right-click to long-press; use the wheel to scroll.'):nativeAvailable()?'Approve Entire screen and accept control on this phone. Press Android Home to use your other apps. Stop sharing from the Elleson Connect notification.':'Choose a screen or window to share.';
+    q('.guestScreenHint').textContent=owner?(nativeAvailable()?'Choose the sharing phone and request control. After approval, Android Back goes back on that phone.':'Control your phone with the mouse. Right-click to long-press; use the wheel to scroll.'):nativeAvailable()?'Approve Entire screen and accept control on this phone. Press Android Home to use your other apps. Stop sharing from the Elleson Hub notification.':'Choose a screen or window to share.';
     q('.guestScreenSelect').hidden=!owner;q('[data-share]').hidden=owner;
     dialog.showModal();draw();
     if(owner)void connect().then(renderShares).catch(error=>{status.textContent=error.message;});
@@ -277,7 +277,7 @@
       return;
     }
     account=identity;epoch++;clearTimeout(reconnectTimer);resumeProofs.clear();stop();socket?.close();socket=null;dialog.close();shares=[];watching=null;owner=auth.role==='owner'&&!nativeAvailable();button.hidden=!auth.signedIn||phoneSharingDisabled();
-    q('h2').textContent=owner?'Phone control':nativeAvailable()?'PC mouse on phone':'Share your screen';q('.guestScreenHint').textContent=owner?'Control your phone with the mouse. Right-click to long-press; use the wheel to scroll.':nativeAvailable()?'Share your Entire screen, then open Phone control on your PC and approve control. Press Android Home: your PC mouse and keyboard keep working in other phone apps. Stop from the Elleson Connect notification.':'Choose a screen or window to share.';q('.guestScreenSelect').hidden=!owner;q('[data-share]').hidden=owner;
+    q('h2').textContent=owner?'Phone control':nativeAvailable()?'PC mouse on phone':'Share your screen';q('.guestScreenHint').textContent=owner?'Control your phone with the mouse. Right-click to long-press; use the wheel to scroll.':nativeAvailable()?'Share your Entire screen, then open Phone control on your PC and approve control. Press Android Home: your PC mouse and keyboard keep working in other phone apps. Stop from the Elleson Hub notification.':'Choose a screen or window to share.';q('.guestScreenSelect').hidden=!owner;q('[data-share]').hidden=owner;
     q('[data-share]').textContent=nativeAvailable()?'Share phone screen':'Share my screen';q('.guestEyebrow').textContent='YOUR DEVICES';
     button.textContent=owner?'Phone control':nativeAvailable()?'PC mouse on phone':'Share my screen';if(owner&&auth.signedIn)void connect().catch(()=>{});
     phoneControlButton.hidden=!auth.signedIn||auth.role!=='owner'||!nativeAvailable();
