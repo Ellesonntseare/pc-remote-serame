@@ -45,11 +45,11 @@
     const imageAction=[...pane.querySelectorAll('button')].find(n=>n.textContent==='Image clipboard');
     const head=element('hubHeading');
     const title=element('hubTitle','strong');
-    const more=button('More',()=>{
+    const more=button('File tools',()=>{
       more.setAttribute('aria-expanded',String(files.classList.toggle('hubExpanded')));
     });
     more.setAttribute('aria-expanded','false');
-    const share=button('Text & links',()=>textTab.click());
+    const share=button('Text, photos & links',()=>textTab.click());
     const toFiles=button('‹ Files',()=>fileTab.click());
     head.append(toFiles,title,share,more,byId('filesClose'));files.prepend(head);
     const host=element('hubHost');host.textContent='This PC';head.after(host);
@@ -57,8 +57,8 @@
     window.addEventListener('pcr:auth',()=>{host.textContent='This PC'});
     const switcher=element('hubSwitch');
     const textMode=button('Text',()=>select('text'));
-    const imageMode=button('Image',()=>imageAction?.click());
-    const linkMode=button('Link',()=>select('link'));
+    const imageMode=button('Photos',()=>imageAction?.click());
+    const linkMode=button('Links',()=>select('link'));
     switcher.append(textMode,imageMode,linkMode);pane.prepend(switcher);
     function select(mode){
       pane.dataset.kind=mode;
@@ -75,6 +75,10 @@
       toFiles.hidden=!sharing||fileTab.hidden||fileTab.disabled;
       imageMode.hidden=!imageAction||imageAction.hidden;
       linkMode.hidden=links.hidden;
+      const label=imageMode.hidden
+        ? (linkMode.hidden?'Text clipboard':'Text & links')
+        : (linkMode.hidden?'Text & photos':'Text, photos & links');
+      share.textContent=textTab.textContent=label;
       host.hidden=sharing;
     }
     new MutationObserver(sync).observe(pane,{attributes:true,attributeFilter:['hidden']});
@@ -100,10 +104,10 @@
     links.append(history);
     links.querySelector('[data-link-clipboard]').textContent='Get from PC';
     links.querySelector('[data-link-paste]').textContent='Paste';
-    links.querySelector('[data-link-send]').textContent='Share link';
+    // Keep the link inbox action labelled according to the signed-in role.
     const imgTabs=element('hubSwitch'),back=mode=>{image.close();select(mode);};
-    const selected=button('Image',()=>{});selected.setAttribute('aria-pressed','true');
-    imgTabs.append(button('Text',()=>back('text')),selected,button('Link',()=>back('link')));
+    const selected=button('Photos',()=>{});selected.setAttribute('aria-pressed','true');
+    imgTabs.append(button('Text',()=>back('text')),selected,button('Links',()=>back('link')));
     image.querySelector('header').after(imgTabs);
     const imageButtons=image.querySelector('.imageActions');
     const choose=image.querySelector('[data-choose]'),copy=image.querySelector('[data-copy-image]');
@@ -138,7 +142,7 @@
       const actions=element('hubFileActions');
       const create=manager.querySelector('[data-new]');
       const add=button('＋ New folder',()=>{create?.click();const input=manager.querySelector('.fmNewFolder input');input?.scrollIntoView?.({block:'center'});input?.focus()});
-      const upload=button('↑ Upload',()=>byId('filesChoose').click());
+      const upload=button('↑ Send to PC',()=>byId('filesChoose').click());
       actions.append(upload,add);
       const pc=manager.querySelector('[data-pc-files]');
       pc.append(actions);
@@ -160,9 +164,9 @@
       const option=()=>byId('remoteOptions')?.querySelector('summary')?.click();
       const controls=[
         ['Keyboard','M2 5H22V19H2ZM6 10h.1M10 10h.1M14 10h.1M18 10h.1M8 15h8',()=>byId('rsKeyboard')?.click()],
-        ['Apps','M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z',()=>byId('pcAppsButton')?.click()],
+        ['PC apps','M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z',()=>byId('pcAppsButton')?.click()],
         ['Monitor','M2 4H22V17H2ZM12 17v4M8 21h8',()=>{option();requestAnimationFrame(()=>{const select=document.querySelector('.connectMonitor select');select?.scrollIntoView({block:'center'});select?.focus()})}],
-        ['More','M4 12h1M12 12h1M20 12h1',option]
+        ['Options','M4 12h1M12 12h1M20 12h1',option]
       ];
       for(const [label,path,fn]of controls){
         const b=button(label,fn);
@@ -178,7 +182,7 @@
       dock.querySelector('.ecShelfHandle')?.after(strip);
       const actions=dock.querySelector('.ecMouseActions');
       if(actions){
-        const adjust=button('Adjust',()=>{adjust.setAttribute('aria-expanded',String(dock.classList.toggle('hubAdjust')));window.dispatchEvent(new Event('resize'))});
+        const adjust=button('Position',()=>{adjust.setAttribute('aria-expanded',String(dock.classList.toggle('hubAdjust')));window.dispatchEvent(new Event('resize'))});
         adjust.className='hubAdjustButton';adjust.setAttribute('aria-expanded','false');actions.append(adjust);
       }
     }

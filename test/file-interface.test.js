@@ -46,8 +46,9 @@ test('text moves in both directions without a filename or an open remote screen'
   f.d.getElementById('filesNote').value='';f.d.getElementById('clipboardGet').click();await until(()=>f.d.getElementById('filesNote').value===text);
   assert.match(f.d.getElementById('filesStatus').textContent,/received/);
 });
-test('Text & links switches away from Explorer and its Files button restores folder browsing',async t=>{
+test('Text, photos & links opens the clipboard and Files restores folder browsing',async t=>{
  const f=await fixture(t),dialog=f.d.getElementById('filesDialog');dialog.classList.add('workspacePage','pcrPage');
+ assert.equal(f.d.getElementById('textTab').textContent,'Text, photos & links');
  f.w.fetch=async(route,options={})=>{const data=await f.w.api(route,options);return{ok:data.status<400,json:async()=>data};};
  for(const name of ['file-manager.js','explorer-workspace.js','device-links.js'])f.w.eval(await fs.readFile(path.join(__dirname,'../public',name),'utf8'));
  f.d.getElementById('textTab').click();assert.equal(f.d.getElementById('filesPane').hidden,true);assert.equal(f.d.getElementById('textPane').hidden,false);assert.equal(dialog.classList.contains('filesTextActive'),true);assert.equal(f.d.getElementById('textTab').getAttribute('aria-selected'),'true');assert.ok(f.d.getElementById('deviceLinkUrl'));
