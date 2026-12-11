@@ -19,6 +19,31 @@
   }
   const empty=document.createElement('p');empty.className='suiteSettingsEmpty';empty.hidden=true;empty.textContent='No matching settings. Try connection, pointer, keyboard or updates.';content.append(empty);
   for(const button of nav.querySelectorAll('button')){const section=button.dataset.section,[label,detail,glyph]=definitions[section];button.innerHTML='<span class="suiteSettingsGlyph" aria-hidden="true">'+glyph+'</span><span><strong>'+label+'</strong><small>'+detail+'</small></span><b aria-hidden="true">›</b>';button.setAttribute('aria-label',label);button.onclick=()=>{search.value='';show(section);page.scrollTop=0;};}
+
+  const back=document.createElement('button');back.className='hubSettingsBack';back.type='button';back.textContent='‹ All settings';nav.before(back);
+  function directory(){search.value='';page.classList.remove('hubDetail','hubSearching');show(selected);page.scrollTop=0;}
+  back.onclick=directory;
+  const shortcuts=document.createElement('div');shortcuts.className='hubShortcuts';
+  const title=document.createElement('h3');title.textContent='Quick settings';shortcuts.append(title);
+  for(const [label,selector] of [['Screen & trackpad','[data-settings-section=controls] .workspaceSettingsCard'],['Clipboard sharing','.clipboardSharingSettings'],['Connected devices','.sharedSync'],['Connection health','.connectionHealth']]){
+    const b=document.createElement('button');b.type='button';b.textContent=label;
+    const find=()=>content.querySelector(selector);
+    const check=()=>{const c=find();b.hidden=!c||c.hidden||c.classList.contains('hide')};
+    b.onclick=()=>{
+      const card=find();if(!card||card.hidden)return;
+      const group=card.closest('[data-settings-section]');
+      nav.querySelector('[data-section="'+group.dataset.settingsSection+'"]')?.click();
+      const details=card.querySelector('details');if(details)details.open=true;
+      requestAnimationFrame(()=>card.scrollIntoView({block:'start'}));
+    };
+    shortcuts.append(b);check();window.addEventListener('pcr:page',check);window.addEventListener('pcr:auth',check);
+  }
+  nav.after(shortcuts);
+  search.placeholder='Search settings';
+  nav.addEventListener('click',e=>{if(e.target.closest('[data-section]')){page.classList.remove('hubSearching');page.classList.add('hubDetail');}});
+  search.addEventListener('input',()=>{page.classList.remove('hubDetail');page.classList.toggle('hubSearching',!!search.value.trim())});
+  search.addEventListener('keydown',e=>{if(e.key==='Escape')page.classList.remove('hubSearching')});
+  page.addEventListener('close',()=>page.classList.remove('hubDetail','hubSearching'));
   let scheduled=false;new MutationObserver(()=>{if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;const current=nav.querySelector('[aria-current="location"]')?.dataset.section;if(current&&current!==selected){search.value='';show(current);}});}).observe(nav,{attributes:true,subtree:true,attributeFilter:['aria-current']});
   search.oninput=()=>show(selected);search.onkeydown=event=>{if(event.key==='Escape'){search.value='';show(selected);}};page.addEventListener('close',()=>{search.value='';show(selected);});show(selected);return true;
  }

@@ -290,3 +290,38 @@ test('voice starts the microphone only after Join and releases it when the sessi
   window.document.querySelector('#collaborationDialog [data-join-board]').click();assert.equal(socket.sent.at(-1).type,'board-join');socket.emit({type:'board',strokes:[]});await new Promise(r=>setTimeout(r,20));const canvas=window.document.querySelector('#collaborationDialog canvas');canvas.getBoundingClientRect=()=>({left:0,top:0,width:600,height:340});canvas.dispatchEvent(new window.MouseEvent('pointerdown',{button:0,clientX:120,clientY:68}));canvas.dispatchEvent(new window.MouseEvent('pointermove',{clientX:300,clientY:170}));canvas.dispatchEvent(new window.MouseEvent('pointerup'));assert.equal(socket.sent.at(-1).type,'stroke');assert.equal(socket.sent.at(-1).points[0].x,.2);assert.equal(socket.sent.at(-1).points[0].y,.2);
   window.document.querySelector('#collaborationDialog [data-close]').click();assert.equal(stopped,1);
 });
+
+test('Hub phone workspaces expose matching clipboard actions, file locations, trackpad and searchable settings',async t=>{
+ const f=await fixture(t),w=await f.page({phone:true}),d=w.document,q=s=>d.querySelector(s);
+ await login(w,'serame');await until(()=>w.PCRAuth?.signedIn&&w.EllesonFlow);
+ w.EllesonFlow.navigate('files');
+ await until(()=>q('#filesDialog').open);
+ assert.equal(q('.hubHeading .hubTitle').textContent,'Files');
+ assert.equal(d.querySelectorAll('.fileManager>.fmLocations button').length,2);
+ q('.hubHeading button:nth-child(3)').click();
+ assert.equal(q('#textPane').dataset.kind,'text');
+ assert.deepEqual([...d.querySelectorAll('#textPane .hubSwitch button')].map(n=>n.textContent),['Text','Image','Link']);
+ q('#filesNote').value='keep my draft';
+ q('#textPane .hubSwitch button:nth-child(2)').click();
+ await until(()=>q('#imageClipboardDialog').open);
+ for(const scope of ['#imageClipboardDialog','#textPane']){
+   assert.deepEqual([...d.querySelectorAll(scope+' .clipboardLocal button')].map(b=>b.textContent),['Paste','Copy']);
+ }
+ q('#imageClipboardDialog .hubSwitch button:last-child').click();
+ await until(()=>!q('#imageClipboardDialog').open&&q('#filesDialog').open);
+ assert.equal(q('#textPane').dataset.kind,'link');
+ q('#textPane .hubSwitch button').click();
+ assert.equal(q('#filesNote').value,'keep my draft');
+ w.EllesonFlow.navigate('files');assert.equal(q('#textPane').hidden,true);
+ assert.equal(d.querySelectorAll('#remoteSwipeDock .hubRemoteTools button').length,4);
+ assert.equal(d.querySelectorAll('#remoteSwipeDock [data-ec-click]').length,2);
+ w.EllesonFlow.navigate('settings');
+ await until(()=>q('#workspaceSettings').open);
+ q('.settingsSectionNav [data-section=controls]').click();
+ assert.ok(q('#workspaceSettings').classList.contains('hubDetail'));
+ q('.hubSettingsBack').click();
+ assert.ok(!q('#workspaceSettings').classList.contains('hubDetail'));
+ const search=q('.suiteSettingsBanner input');search.value='trackpad';search.dispatchEvent(new w.Event('input'));
+ assert.ok(q('#workspaceSettings').classList.contains('hubSearching'));
+ assert.equal(q('[data-settings-section=controls]').hidden,false);
+});

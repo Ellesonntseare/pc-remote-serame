@@ -95,3 +95,170 @@ html.ecFlow body #ecControlsPage .ecDirectory .ecNoMatch{display:none!important}
 .ecDirectory input[type=search]{width:100%;border:1px solid #68e5d2;border-radius:12px;color:white;background:#0b2029;padding:12px;margin:0 0 18px}
 #ecNavigation progress{position:absolute;width:80%;bottom:0;height:4px;accent-color:#50f5da}
 html.ecFlow body .ecStart button.ecPC:disabled{opacity:1;cursor:default}
+/* Hub mobile and desktop workspaces */
+html.ecFlow.ecConnectNext body :is(#filesDialog,#workspaceSettings,#imageClipboardDialog,#rs){
+ --hub:#58f5d5;--panelH:#111e30;--edge:#304258;--paper:#070e1b;--inkH:#f4f8ff;--hint:#b1c2d9;
+ --ec-accent:var(--hub);--cn-action:var(--hub);--cn-stage:var(--paper);--cn-surface:var(--panelH);--cn-paper:var(--paper);
+ --cn-ink:var(--inkH);--cn-muted:var(--hint);--cn-line:var(--edge);
+ color:var(--inkH)!important;background:var(--paper)!important;font-family:'Segoe UI',system-ui,sans-serif!important;
+}
+html.ecFlow.ecConnectNext body :is(#filesDialog,#workspaceSettings,#imageClipboardDialog)[open]{
+ padding:18px clamp(14px,4vw,42px) calc(105px + env(safe-area-inset-bottom))!important;
+ display:block!important;overflow:auto!important;height:100dvh!important;max-height:100dvh!important;
+ width:100%!important;max-width:none!important;box-sizing:border-box!important;inset:0!important;margin:0!important;
+}
+html.ecFlow.ecConnectNext body :is(#filesDialog,#workspaceSettings,#imageClipboardDialog) :is(button,input,textarea,select,summary):not(:where(#ecNavigation *)){
+ color:var(--inkH)!important;background:var(--panelH)!important;border:1px solid var(--edge)!important;
+ border-radius:12px!important;box-shadow:none!important;letter-spacing:normal!important;text-transform:none!important;
+ font-size:15px!important;line-height:1.3!important;min-height:42px;padding:10px!important;
+}
+html.ecFlow.ecConnectNext body :is(#filesDialog,#workspaceSettings,#imageClipboardDialog) :is(button,select):disabled{opacity:.52}
+html.ecFlow.ecConnectNext body #filesDialog .hubHeading{display:flex;align-items:center;gap:7px;margin-bottom:16px}
+html.ecFlow.ecConnectNext body #filesDialog .hubHeading button{color:var(--hub)!important;font-size:14px!important;padding:7px 10px!important}
+.hubTitle{flex:1;font-size:clamp(22px,6.8vw,32px);letter-spacing:-.7px}
+.hubHost{display:flex;align-items:center;gap:10px;font-size:17px;margin:12px 0 18px}
+.hubHost:before{content:'';width:18px;height:12px;border:2px solid var(--hub);border-radius:3px}
+html.ecFlow.ecConnectNext body #filesDialog :is(.filesHeader,.filesTabs #textTab,.filesTabs #filesTab,.filesTextIntro,.deviceLinksHeading,.hubImageAction,#textPane>label){display:none!important}
+html.ecFlow.ecConnectNext body #filesDialog:is(.hubSharing,:not(.hubExpanded)) .filesTabs{display:none!important}
+html.ecFlow.ecConnectNext body #filesDialog :is(#filesPane,#textPane,.fileManager,[data-pc-files],.explorerContent,.explorerBody,.fmGrid,.explorerAddress,.explorerCommands,.explorerTransferBar,.fmLocations,.filesTabs,.explorerStatus,.filesNotify,.filesStatus,.explorerSidebar,.fmColumns,.fmRoots,.fmToolbar,.explorerCrumbs,.explorerSearch,.filesLibrary,.fmSendBar,.filesDrop){
+ background:transparent!important;color:var(--inkH)!important;border-color:var(--edge)!important;box-shadow:none!important;min-width:0!important;max-width:100%!important;
+}
+html.ecFlow.ecConnectNext body #filesDialog :is(#filesPane,#textPane,.fileManager,[data-pc-files],.explorerBody,.explorerContent,.fmGrid):not([hidden]){
+ display:block!important;min-height:0!important;height:auto!important;overflow:visible!important;padding:0!important;margin:0!important;border:none!important;
+}
+html.ecFlow.ecConnectNext body #filesDialog:not(.hubExpanded) :is(.explorerCommands,.explorerSidebar,.explorerProperties,.filesNotify,.fmSendBar,.explorerDownload,.explorerStatus,.fmColumns,.explorerEditAddress,.explorerAddress>[data-explorer-forward],.explorerAddress>[data-explorer-back],.explorerLocalConnection){display:none!important}
+html.ecFlow.ecConnectNext body #filesDialog .explorerAddress{display:flex!important;flex-wrap:wrap;gap:6px!important;padding:0!important;height:auto!important;align-items:center;border:0!important}
+html.ecFlow.ecConnectNext body #filesDialog .explorerCrumbs{flex:1 1 45%;overflow:auto;height:auto!important}
+html.ecFlow.ecConnectNext body #filesDialog .explorerSearch{flex:1 0 100%;height:auto!important;padding:0!important;border:0!important}
+html.ecFlow.ecConnectNext body #filesDialog .explorerSearch input{width:100%!important;height:42px!important}
+html.ecFlow.ecConnectNext body #filesDialog :is(.explorerTransferBar,.fmLocations,.explorerCommands,.fmColumns){height:auto!important;padding:9px 0!important;overflow:auto!important;gap:6px!important}
+html.ecFlow.ecConnectNext body #filesDialog .explorerQuickLocations{max-width:100%;width:100%!important}
+html.ecFlow.ecConnectNext body #filesDialog .fmLocations{display:flex!important;justify-content:flex-start!important}
+html.ecFlow.ecConnectNext body #filesDialog .fmLocations button{flex:1}
+html.ecFlow.ecConnectNext body #filesDialog :is(.fmLocations button[aria-pressed=true],.hubFileActions button:first-child,.hubHeading button[aria-expanded=true]){background:var(--hub)!important;color:#041823!important}
+html.ecFlow.ecConnectNext body #filesDialog .fmGrid .fmFile{display:grid!important;grid-template-columns:20px 32px minmax(0,1fr) auto!important;grid-template-rows:auto auto!important;gap:2px 9px!important;border:0!important;border-bottom:1px solid var(--edge)!important;background:var(--panelH)!important;color:var(--inkH)!important;padding:12px 8px!important;min-height:67px!important;height:auto!important;width:100%!important;align-items:center;border-radius:0!important}
+html.ecFlow.ecConnectNext body #filesDialog .fmFile:has(input:checked){background:#123b40!important}
+html.ecFlow.ecConnectNext body #filesDialog .fmFile :is(.fmSelect,.fmFileIcon,a){grid-row:1/3!important;position:static!important;min-height:0!important;padding:0!important;font-size:12px!important;color:var(--hub)!important;max-width:64px;white-space:normal!important}
+html.ecFlow.ecConnectNext body #filesDialog .fmFile .fmFileIcon{grid-column:2!important}
+html.ecFlow.ecConnectNext body #filesDialog .fmFile .fmSelect{grid-column:1!important}
+html.ecFlow.ecConnectNext body #filesDialog .fmFile a{grid-column:4!important}
+html.ecFlow.ecConnectNext body #filesDialog .fmGrid .fmFile .fmFileName{grid-column:3!important;grid-row:1!important;min-height:0!important;min-width:0!important;text-align:left!important;padding:0!important;background:none!important;border:0!important;color:white!important;overflow-wrap:anywhere;white-space:normal!important}
+html.ecFlow.ecConnectNext body #filesDialog .fmFile .fmFileSize{grid-column:3!important;grid-row:2!important;display:block!important;color:var(--hint)!important}
+html.ecFlow.ecConnectNext body #filesDialog .fmFile :is(.fmModified,.fmType){display:none!important}
+html.ecFlow.ecConnectNext body #filesDialog .fmEmpty{color:var(--hint)!important;padding:34px 12px!important;text-align:center}
+.hubFileActions{display:flex;gap:12px;position:relative;padding:13px 0;background:var(--paper);z-index:4}
+.hubFileActions button{flex:1;font-weight:650}
+html.ecFlow.ecConnectNext body #filesDialog.hubExpanded .hubFileActions{display:none}
+html.ecFlow.ecConnectNext body #filesDialog #filesStatus{position:static!important;font-size:14px!important;color:var(--hint)!important;overflow-wrap:anywhere}
+html.ecFlow.ecConnectNext body #filesDialog #textPane[data-kind=text] #deviceLinks,html.ecFlow.ecConnectNext body #filesDialog #textPane[data-kind=link]>:not(#deviceLinks,.hubSwitch){display:none!important}
+html.ecFlow.ecConnectNext body :is(#filesDialog,#imageClipboardDialog) :is(.hubSwitch,.clipboardActions,.clipboardLocal,.imageActions,.deviceLinkActions,.deviceLinkUtilities){
+ display:flex!important;gap:8px!important;padding:0!important;margin:12px 0!important;background:none!important;border:0!important;width:100%!important;max-width:100%!important;
+}
+html.ecFlow.ecConnectNext body :is(#filesDialog,#imageClipboardDialog) :is(.hubSwitch,.clipboardActions,.clipboardLocal,.imageActions,.deviceLinkActions,.deviceLinkUtilities) button{flex:1;min-height:48px!important;font-size:15px!important;font-weight:600!important;justify-content:center!important;min-width:0;white-space:normal!important;text-align:center!important}
+html.ecFlow.ecConnectNext body :is(#filesDialog,#imageClipboardDialog) :is(.hubSwitch button[aria-pressed=true],#clipboardSend,.imageActions [data-send],.deviceLinkActions [data-link-pc]){background:var(--hub)!important;color:#041923!important}
+html.ecFlow.ecConnectNext body :is(#filesDialog,#imageClipboardDialog) :is(.clipboardLocal,.deviceLinkUtilities) button{color:var(--hub)!important;background:transparent!important}
+html.ecFlow.ecConnectNext body :is(#filesDialog,#imageClipboardDialog) :is(#filesNote,.imagePreview){height:clamp(155px,27dvh,310px)!important;background:var(--panelH)!important;border:1px solid var(--edge)!important;border-radius:16px!important;padding:16px!important;margin:20px 0!important;width:100%!important;font-size:17px!important;box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px}
+.imagePreview img{max-height:65%!important;max-width:100%;object-fit:contain}
+html.ecFlow.ecConnectNext body #filesDialog :is(.deviceLinks,.deviceLinkForm,.clipboardHistory,.hubDisclosure){background:none!important;padding:0!important;margin:18px 0!important;border:0!important;color:var(--inkH)!important}
+html.ecFlow.ecConnectNext body #filesDialog .deviceLinkForm input{margin:8px 0!important;width:100%!important}
+html.ecFlow.ecConnectNext body #filesDialog .deviceLinks :is(label,p,h4),#imageClipboardDialog [data-status]{color:var(--hint)!important}
+html.ecFlow.ecConnectNext body :is(#filesDialog #textPane,#imageClipboardDialog){max-width:650px!important;margin:auto!important}
+html.ecFlow.ecConnectNext body #imageClipboardDialog :is(header,.imagePreview span){background:none!important;color:var(--inkH)!important}
+html.ecFlow.ecConnectNext body #imageClipboardDialog :is(.nativeEyebrow,header span){display:none!important}
+html.ecFlow.ecConnectNext body #imageClipboardDialog [data-save]{color:var(--hub)!important}
+html.ecFlow.ecConnectNext body :is(#filesDialog,#imageClipboardDialog,#workspaceSettings) [hidden]{display:none!important}
+html.ecFlow.ecConnectNext body #workspaceSettings :is(.suiteSettingsBanner,.suiteSettingsLayout,.settingsSectionNav,.suiteSettingsContent,.settingsGroupContent,.workspaceSettingsCard,.pcrPageHeader,[data-settings-section]){background:transparent!important;color:var(--inkH)!important;box-shadow:none!important;border:0!important;height:auto!important;max-height:none!important;overflow:visible!important;margin:0 auto!important;padding:0!important;width:100%!important;max-width:760px!important}
+html.ecFlow.ecConnectNext body #workspaceSettings :is(.suiteSettingsBanner>div,.pcrPageHeader .nativeEyebrow){display:none!important}
+html.ecFlow.ecConnectNext body #workspaceSettings .pcrPageHeader h2{color:var(--inkH)!important;font-size:30px!important;font-weight:700!important;letter-spacing:-1px}
+html.ecFlow.ecConnectNext body #workspaceSettings .suiteSettingsBanner label{display:block!important;font-size:0!important;width:100%}
+html.ecFlow.ecConnectNext body #workspaceSettings .suiteSettingsBanner input{width:100%;margin:16px 0 24px!important;height:48px!important}
+html.ecFlow.ecConnectNext body #workspaceSettings .suiteSettingsLayout{display:block!important}
+html.ecFlow.ecConnectNext body #workspaceSettings .settingsSectionNav{position:static!important;display:grid!important;grid-template-columns:1fr!important;gap:0!important}
+html.ecFlow.ecConnectNext body #workspaceSettings .settingsSectionNav button{display:flex!important;align-items:center!important;gap:14px!important;padding:18px 13px!important;border:0!important;border-bottom:1px solid var(--edge)!important;border-radius:0!important;min-height:84px!important;text-align:left!important}
+html.ecFlow.ecConnectNext body #workspaceSettings .settingsSectionNav button:first-child{border-radius:16px 16px 0 0!important}
+html.ecFlow.ecConnectNext body #workspaceSettings .settingsSectionNav button:last-child{border-radius:0 0 16px 16px!important}
+html.ecFlow.ecConnectNext body #workspaceSettings .settingsSectionNav :is(small,strong,b){display:block!important;color:var(--inkH)!important;font-size:17px!important;line-height:1.4!important}
+html.ecFlow.ecConnectNext body #workspaceSettings .settingsSectionNav small{font-size:14px!important;color:var(--hint)!important;margin-top:3px}
+html.ecFlow.ecConnectNext body #workspaceSettings .settingsSectionNav b{margin-left:auto}
+html.ecFlow.ecConnectNext body #workspaceSettings .suiteSettingsGlyph{display:grid!important;place-items:center;width:42px!important;height:42px!important;background:#123537!important;color:var(--hub)!important;border:1px solid #285456!important;font-size:22px!important;border-radius:13px!important}
+html.ecFlow.ecConnectNext body #workspaceSettings:not(.hubDetail,.hubSearching) :is(.suiteSettingsContent,.hubSettingsBack),html.ecFlow.ecConnectNext body #workspaceSettings:is(.hubDetail,.hubSearching) .settingsSectionNav{display:none!important}
+html.ecFlow.ecConnectNext body #workspaceSettings .suiteSettingsContent :is(details,summary,.settingsCollapseBody,h3,h4,p,small,label){color:var(--inkH)!important;background:transparent!important;border-color:var(--edge)!important}
+html.ecFlow.ecConnectNext body #workspaceSettings .suiteSettingsContent summary{background:var(--panelH)!important;min-height:58px!important;align-items:center}
+html.ecFlow.ecConnectNext body #workspaceSettings .hubSettingsBack{color:var(--hub)!important;margin-bottom:14px}
+html.ecFlow.ecConnectNext body #workspaceSettings input:is([type=checkbox],[type=range]){min-height:0!important;padding:0!important;accent-color:var(--hub)}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) :is(#screenTools,#remoteSwipeDock,#remoteControlsSlot,.remoteSwipeSurfaces,.ecMouseActions,.contextControls,.remoteOptionsPanel,.remoteOptionsPanel header){background:var(--paper)!important;color:var(--inkH)!important;border-color:var(--edge)!important;box-shadow:none!important}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) :is(#remoteSwipeDock,#screenTools,.remoteOptionsPanel) :is(button,summary,select):not(.ecShelfHandle,#ecNavigation *){background:var(--panelH)!important;color:var(--inkH)!important;border:1px solid var(--edge)!important;border-radius:12px!important;box-shadow:none!important}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) #screenClose{color:#ff858d!important;border-color:#ff858d!important}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) #remoteSwipeDock{border-radius:20px!important;padding:6px 9px 10px!important;gap:7px!important}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) #remoteSwipeDock .ecShelfHandle{order:-5!important;background:none!important;min-height:13px!important;height:13px!important}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) :is(.ecShelfHandle small,.cnDockTitle,.cnRemoteMark .cnKicker){display:none!important}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) .ecShelfHandle span{background:#7798ad!important}
+html.ecFlow.ecConnectNext body .hubRemoteTools{order:-4;display:flex;gap:5px;flex:none;width:100%}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) #remoteSwipeDock .hubRemoteTools button:not([hidden]){display:flex!important;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px!important;font-weight:500;min-height:50px!important;padding:4px!important}
+html.ecFlow.ecConnectNext body .hubRemoteTools svg{width:20px;height:20px;stroke:#74f9e1;stroke-width:1.8;stroke-linecap:round;fill:none}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) #remoteSwipeDock .remoteSwipeSurfaces{order:0!important;border-radius:15px!important;border:1px solid #39546b!important}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) #remoteSwipePad{background:radial-gradient(#426077 1px,transparent 1px) 0 0/13px 13px,linear-gradient(145deg,#142e40,#0a1726)!important;border:none!important;border-radius:13px!important;position:relative}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) #remoteSwipePad:after{content:'Touchpad';display:grid;place-items:center;position:absolute;inset:0;font-size:14px;letter-spacing:1px;color:#82cfc6;pointer-events:none;width:auto;height:auto;transform:none;background:none}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) #remoteScrollRail{background:#172c40!important;color:var(--hub)!important;border:none!important}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) #remoteSwipeDock .ecMouseActions{order:2!important;display:flex!important;flex-wrap:wrap;gap:5px}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) #remoteSwipeDock .ecMouseActions button{min-height:41px!important;font-size:13px!important;color:var(--hub)!important}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) #remoteSwipeDock .ecMouseActions button[data-ec-click]{flex:1;font-size:15px!important;color:white!important}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) #remoteSwipeDock:not(.hubAdjust) .ecMouseActions button:not([data-ec-click],.hubAdjustButton){display:none!important}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) #remoteSwipeDock .contextControls{order:-2!important}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) #remoteSwipeDock .contextControls button{font-size:13px!important;min-height:34px!important}
+html.ecFlow.ecConnectNext body #rs .hubRemoteTools button[hidden],html.ecFlow.ecConnectNext body #rs:is(.typing,.screenClean,.guestViewOnly) .hubRemoteTools{display:none!important}
+html.ecFlow.ecConnectNext body #rs:not(.screenClean) .ecRailCurrent{color:#74f9e1!important;background:#0d2337!important;border-color:#345269!important}
+@media(max-height:500px){html.ecFlow.ecConnectNext body .hubRemoteTools{display:none}}
+html.ecFlow.ecConnectNext body #workspaceSettings:is(.hubDetail,.hubSearching) .hubShortcuts{display:none!important}
+.hubShortcuts{margin:25px auto;max-width:760px;display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.hubShortcuts h3{grid-column:1/-1;margin:0 0 5px;font-size:18px}
+html.ecFlow.ecConnectNext body #workspaceSettings .hubShortcuts button{min-height:58px;color:var(--hub)!important}
+html.ecFlow.ecConnectNext body #filesDialog .hubHeading button[hidden],html.ecFlow.ecConnectNext body #filesDialog .hubSwitch button[hidden]{display:none!important}
+html.ecFlow.ecConnectNext body #filesDialog #filesClose{position:static!important;width:40px!important;height:40px!important}
+html.ecFlow.ecConnectNext body #filesDialog.hubExpanded .explorerSidebar{max-height:230px!important;overflow:auto!important;width:100%!important}
+html.ecFlow.ecConnectNext body #filesDialog .explorerCrumbs button{min-height:36px!important}
+html.ecFlow.ecConnectNext body #filesDialog .explorerCrumbs{border:0!important}
+html.ecFlow.ecConnectNext body #imageClipboardDialog .pcrPageHeader{border:none!important;min-height:42px!important;margin:0 0 16px!important;padding:0!important}
+html.ecFlow.ecConnectNext body #imageClipboardDialog .pcrPageHeader h2{font-size:26px!important;font-weight:700!important}
+html.ecFlow.ecConnectNext body #rs #screenTools .cnRemoteMark strong{color:var(--inkH)!important;max-width:23vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.ecFlow.ecConnectNext body #rs #remoteSwipePad:before{display:none!important}
+html.ecFlow.ecConnectNext body #filesDialog .fileManager .fmGrid .fmFile .fmFileIcon svg{width:28px;height:28px}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles #filesPane .explorerAddress :is(button,input),html.ecFlow.ecConnectNext body #filesDialog.explorerFiles .hubHeading #filesClose,html.ecFlow.ecConnectNext body #filesDialog.explorerFiles .hubFileActions button:last-child{background:var(--panelH)!important;color:var(--inkH)!important;border:1px solid var(--edge)!important;opacity:1!important}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles #filesPane .explorerAddress input::placeholder{color:var(--hint)!important}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles #filesPane .explorerAddress button:disabled{opacity:.45!important}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles #filesPane .fileManager .fmGrid .fmFile .fmFileName{font-size:16px!important;font-weight:600!important;align-self:end!important;line-height:1.25!important;text-overflow:ellipsis!important;overflow:hidden!important}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles #filesPane .fileManager .fmGrid .fmFile .fmFileSize{justify-self:start!important;font-size:13px!important;align-self:start!important}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles #filesPane .fileManager .fmGrid .fmFile .fmSelect{display:block!important;visibility:visible!important;opacity:1!important;accent-color:var(--hub);width:16px!important;height:16px!important}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles #filesPane .fmLocations{width:100%!important;position:static!important;flex:0 0 auto!important;max-width:100%!important;display:flex!important;gap:7px!important;margin:0 0 8px!important;padding:0!important}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles #filesPane .fmLocations button{min-height:39px!important;font-size:15px!important;background:var(--panelH)!important;color:var(--inkH)!important;border-radius:12px!important}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles #filesPane .fmLocations button[aria-pressed=true]{background:#16383e!important;color:var(--hub)!important;border:1px solid var(--hub)!important}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles #filesPane .explorerBody .explorerContent{width:100%!important}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles #filesPane .explorerBody .explorerContent .fmGrid{border-radius:14px!important;overflow:hidden!important}
+html.ecFlow.ecConnectNext body #workspaceSettings.settingsRedesigned .suiteSettingsLayout .settingsSectionNav button[data-section]{background:var(--panelH)!important;border-color:var(--edge)!important}
+html.ecFlow.ecConnectNext body #workspaceSettings.settingsRedesigned .suiteSettingsLayout .settingsGroupContent summary h3{font-size:16px!important;font-weight:550!important}
+html.ecFlow.ecConnectNext body #workspaceSettings.settingsRedesigned .suiteSettingsLayout .settingsGroupContent summary:after{color:var(--hub)!important}
+html.ecFlow.ecConnectNext body #imageClipboardDialog .imagePreview{min-height:0!important;max-height:27dvh!important}
+html.ecFlow.ecConnectNext body #imageClipboardDialog .imagePreview img[hidden]{display:none!important}
+html.ecFlow.ecConnectNext body #rs.phoneRemoteLayout:not(.screenClean,.typing,.guestViewOnly):has(.hubRemoteTools) #screenTools #remoteOptions:not([open]){display:none!important}
+html.ecFlow.ecConnectNext body #rs.phoneRemoteLayout:not(.screenClean):not(.typing) #remoteSwipeDock .hubRemoteTools{display:flex}
+html.ecFlow.ecConnectNext body #rs.phoneRemoteLayout #remoteSwipeDock .ecMouseActions button[data-ec-click]{flex:1 1 30%!important}
+html.ecFlow.ecConnectNext body #rs.phoneRemoteLayout #remoteSwipeDock .hubAdjustButton{max-width:66px!important}
+@media(max-height:500px){html.ecFlow.ecConnectNext body #rs.phoneRemoteLayout:not(.screenClean):has(.hubRemoteTools) #screenTools #remoteOptions:not([open]){display:block!important}html.ecFlow.ecConnectNext body #rs.phoneRemoteLayout:not(.screenClean):not(.typing) #remoteSwipeDock .hubRemoteTools{display:none}}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles #filesPane .fileManager .fmGrid .fmFile input.fmSelect{appearance:checkbox!important;-webkit-appearance:checkbox!important;align-self:center!important;justify-self:center!important;margin:0!important;border-radius:3px!important;background:none!important;min-height:18px!important;width:18px!important;height:18px!important}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles.hubExpanded :is(.filesTabs,.explorerCommands,.fmSendBar,.explorerTransferBar,.filesDrop,.explorerSidebar,.fmNewFolder,.fmRename,.explorerProperties,.explorerMore) :is(button,summary,input,span,small,label),html.ecFlow.ecConnectNext body #filesDialog.explorerFiles.hubExpanded .explorerDownload{color:var(--inkH)!important;background:var(--panelH)!important;border-color:var(--edge)!important}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles.hubExpanded .hubHeading button[aria-expanded=true]{color:#071722!important}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles.hubExpanded .explorerCommands{overflow-x:auto!important;justify-content:flex-start!important}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles #filesPane .explorerContent .fmNewFolder :is(button,input){background:var(--panelH)!important;color:var(--inkH)!important}
+html.ecFlow.ecConnectNext body #rs:has(#remoteOptions[open]) .ecRemoteRail{display:none!important}
+html.ecFlow.ecConnectNext body #rs #remoteSwipeDock.hubAdjust .ecMouseActions{max-height:none!important;height:auto!important}
+html.ecFlow.ecConnectNext body #workspaceSettings.settingsRedesigned .suiteSettingsLayout .settingsGroupContent input[type=range]{accent-color:var(--hub)!important}
+html.ecFlow.ecConnectNext body #workspaceSettings.settingsRedesigned .suiteSettingsLayout .settingsGroupContent button:is(.selected,.active,[aria-pressed=true]){color:var(--hub)!important;background:#15363d!important;border-color:var(--hub)!important}
+html.ecFlow.ecConnectNext body #filesDialog #textPane .hubSwitch,html.ecFlow.ecConnectNext body #imageClipboardDialog .hubSwitch{margin-bottom:18px!important}
+html.ecFlow.ecConnectNext body #filesDialog #textPane #filesNote,html.ecFlow.ecConnectNext body #imageClipboardDialog .imagePreview{margin:0 0 18px!important;min-height:0!important}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles #filesPane .fileManager .fmGrid .fmFile input.fmSelect{color-scheme:dark}
+html.ecFlow.ecConnectNext body #filesDialog.explorerFiles .explorerAddress .explorerSearch input{border-radius:12px!important}
+@media(max-width:360px){
+ html.ecFlow.ecConnectNext body #filesDialog .hubHeading{gap:4px}
+ html.ecFlow.ecConnectNext body #filesDialog .hubHeading button{padding:6px!important;font-size:13px!important}
+ html.ecFlow.ecConnectNext body #rs #remoteSwipeDock .ecMouseActions [data-ec-click] svg{display:none}
+}

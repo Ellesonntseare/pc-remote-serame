@@ -53,6 +53,7 @@
   function navigate(destination){
    if(!window.PCRAuth?.signedIn)return;
    const page={remote:'rs',files:'filesDialog',audio:'audioPage',settings:'workspaceSettings',controls:'ecControlsPage'}[destination];
+   if(destination==='files'&&document.getElementById('filesTab')?.getAttribute('aria-selected')==='false'&&(window.PCRCanAccess?.('download')||window.PCRCanAccess?.('upload')))document.getElementById('filesTab').click();
    if(page===window.PCRPages?.current)return;
    window.PCRDeviceInput?.haptic?.();
    // Ordinary file browsing, live audio and remote capture stay alive. Only
@@ -71,7 +72,7 @@
   controls.querySelector('[data-ec-dashboard]').onclick=()=>{controls.close();window.PCRMission?.setView('dashboard');};
   function applyPage(id){
    document.body.style.overflow=id==='rs'?'hidden':'';
-   lastPage=id;const mode=id==='home'?'home':id==='rs'?'remote':id==='filesDialog'||id==='filePreviewDialog'?'files':['audioPage','pcAudioDialog','phoneAudioPage'].includes(id)?'controls':id==='workspaceSettings'||id==='rsSettings'?'settings':'controls';
+   lastPage=id;const mode=id==='home'?'home':['rs','remoteOptions','pcAppsDialog'].includes(id)?'remote':id==='filesDialog'||id==='filePreviewDialog'||id==='imageClipboardDialog'?'files':['audioPage','pcAudioDialog','phoneAudioPage'].includes(id)?'controls':id==='workspaceSettings'||id==='rsSettings'?'settings':'controls';
    environment=mode;document.body.dataset.ecEnvironment=mode;nav.dataset.environment=mode;
    const index={home:0,remote:1,files:2,controls:3,settings:4}[mode];nav.style.setProperty('--ec-nav-index',String(index??0));nav.classList.toggle('ecNavSecondary',index===undefined);
    for(const button of nav.querySelectorAll('button')){const active=button.dataset.ecGo===mode;button.setAttribute('aria-current',active?'page':'false');}
@@ -149,7 +150,7 @@
    handle.onclick=()=>{if(!handle.wasDragged)setSnap((snap+1)%3);handle.wasDragged=false;};
    handle.title='Drag to resize the trackpad; click to expand or collapse';
    const surfaces=dock.querySelector('.remoteSwipeSurfaces');
-   let padHeight=155;try{const saved=Number(localStorage.getItem('ec_trackpad_height'));if(Number.isFinite(saved)&&saved>=60)padHeight=Math.min(500,saved);}catch{}
+   let padHeight=Math.max(155,Math.min(240,Math.floor(innerHeight*.26)));try{const saved=Number(localStorage.getItem('ec_trackpad_height'));if(Number.isFinite(saved)&&saved>=60)padHeight=Math.min(500,saved);}catch{}
    let padWidth=100;try{const saved=Number(localStorage.getItem('ec_trackpad_width'));if(saved>=40&&saved<=100)padWidth=saved;if(localStorage.getItem('ec_trackpad_sized')==='true')dock.dataset.sizeCustom='true';}catch{}
    const sizeButton=document.createElement('button');sizeButton.type='button';sizeButton.textContent='Size';sizeButton.setAttribute('aria-expanded','false');sizeButton.setAttribute('aria-controls','ecPadSizing');mouseActions.append(sizeButton);
    const sizing=document.createElement('div');sizing.className='ecPadSizing';sizing.id='ecPadSizing';sizing.hidden=true;sizing.innerHTML='<label>Width <output data-pad-width-value></output><input type="range" min="40" max="100" step="1" data-pad-width aria-label="Mouse panel width"></label><label>Height <output data-pad-height-value></output><input type="range" min="60" max="500" step="5" data-pad-height aria-label="Mouse panel height"></label>';dock.append(sizing);
@@ -221,7 +222,7 @@
     progress.value=Number(e.detail?.percent)||0;
   });
   window.addEventListener('pcr:auth',()=>{progress.hidden=true});
-  const clip=row('clipboard','Clipboard','Copy text between devices',()=>{
+  const clip=row('clipboard','Clipboard','Text, images and links',()=>{
     navigate('files');
     document.getElementById('textTab')?.click();
   });

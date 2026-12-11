@@ -83,7 +83,7 @@
     window.addEventListener('pcr:auth', event => { if (!event.detail?.signedIn) close(); });
     function refreshControls(){document.getElementById('sensitivity').value=sens;document.getElementById('sensValue').textContent=sens.toFixed(1)+'×';document.getElementById('keyColumns').value=cols;document.getElementById('keySize').value=keyHeight;rsRenderEditor();}
     function markSection(section){for(const button of dialog.querySelectorAll('.settingsSectionNav button')){if(button.dataset.section===section)button.setAttribute('aria-current','location');else button.removeAttribute('aria-current');}}
-    function jump(section){const target=dialog.querySelector('[data-settings-section="'+section+'"]');if(!target)return;target.scrollIntoView?.({block:'start',behavior:'instant'});target.querySelector('h3')?.focus({preventScroll:true});markSection(section);}
+    function jump(section){dialog.classList.add('hubDetail');const target=dialog.querySelector('[data-settings-section="'+section+'"]');if(!target)return;target.scrollIntoView?.({block:'start',behavior:'instant'});target.querySelector('h3')?.focus({preventScroll:true});markSection(section);}
     function organize(){
       if(dialog.dataset.organized==='true')return;dialog.dataset.organized='true';
       const intro=dialog.querySelector('.workspaceSettingsIntro');intro.textContent='Your connection, controls and personal preferences. Saved on this device.';

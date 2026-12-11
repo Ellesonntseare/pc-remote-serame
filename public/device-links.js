@@ -6,7 +6,7 @@
     pane.prepend(panel);const q=selector=>panel.querySelector(selector),input=q('input'),status=q('.deviceLinkStatus'),inbox=q('.deviceLinksInbox');let epoch=0,busy=false,timer=null,loading=false,loadAgain=false;
     const owner=()=>window.PCRAuth?.role==='owner';
     const allowed=()=>window.PCRCanAccess?.('clipboard');
-    const active=()=>panel.isConnected&&allowed()&&dialog.open&&!pane.hidden&&!document.hidden;
+    const active=()=>panel.isConnected&&allowed()&&dialog.open&&!pane.hidden&&(!pane.dataset.kind||pane.dataset.kind==='link')&&!document.hidden;
     const say=(message,error=false)=>{if(!panel.isConnected)return;status.textContent=message;status.dataset.error=String(error);};
     async function call(route,options){const result=await api(route,options);if(!result.ok)throw Error(result.error||'Link sharing is unavailable.');return result;}
     function openHere(url){
@@ -40,7 +40,7 @@
     q('[data-link-refresh]').addEventListener('click',()=>void load());
     function auth(){epoch++;clearTimeout(timer);input.value='';inbox.replaceChildren();status.textContent='';panel.hidden=!allowed();q('[data-link-pc]').textContent=owner()?'Open on PC':'Send to host';q('[data-link-send]').textContent=owner()?'Send to my devices':'Save to my inbox';schedule();}
     window.addEventListener('pcr:auth',auth);window.addEventListener('pcr:page',schedule);document.addEventListener('visibilitychange',schedule);
-    new MutationObserver(schedule).observe(dialog,{attributes:true,attributeFilter:['open']});new MutationObserver(schedule).observe(pane,{attributes:true,attributeFilter:['hidden']});auth();
+    new MutationObserver(schedule).observe(dialog,{attributes:true,attributeFilter:['open']});new MutationObserver(schedule).observe(pane,{attributes:true,attributeFilter:['hidden','data-kind']});auth();
     window.PCRDeviceLinks={refresh:load};
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
