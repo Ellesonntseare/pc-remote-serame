@@ -47,7 +47,8 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
-        <activity android:name=".keyboard.KeyboardSettingsActivity" android:exported="true" android:label="Elleson Keyboard" />
+        <activity android:name=".keyboard.KeyboardSettingsActivity" android:exported="true" android:label="Serame Everyday" />
+        <activity android:name=".keyboard.ImportScreenshot" android:exported="false" android:excludeFromRecents="true" />
         <service android:name=".keyboard.SerameKeyboardService" android:label="Elleson Keyboard · Elleson Hub" android:permission="android.permission.BIND_INPUT_METHOD" android:exported="true">
             <intent-filter>
                 <action android:name="android.view.InputMethod" />

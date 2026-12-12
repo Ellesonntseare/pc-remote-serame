@@ -4,27 +4,43 @@ import android.content.Context
 import org.json.JSONArray
 
 object C {
-    val BG = 0xFF171B1E.toInt()
-    val BAR = 0xFF252B2F.toInt()
-    val KEY = 0xFF343C40.toInt()
-    val KEY_DOWN = 0xFF526066.toInt()
-    val SPECIAL = 0xFF273034.toInt()
-    val ACCENT = 0xFF3EAD75.toInt()
-    val ACCENT_DOWN = 0xFF348D61.toInt()
-    val TEXT = 0xFFF5F8F6.toInt()
-    val TEXT_DIM = 0xFFB6C3BE.toInt()
-    val ACCENT_TEXT = 0xFF0B2418.toInt()
+    private var light = false
+    fun theme(useLight: Boolean) { light = useLight }
+    private fun tone(day: Long, night: Long) = (if (light) day else night).toInt()
+    val BG get() = tone(0xFFE2EBE6,0xFF202724)
+    val BAR get() = tone(0xFFD9E7DF,0xFF29332E)
+    val KEY get() = tone(0xFFFFFFFF,0xFF37403D)
+    val KEY_DOWN get() = tone(0xFFA1E4C5,0xFF538F75)
+    val SPECIAL get() = tone(0xFFC5DBD0,0xFF364E44)
+    val ACCENT get() = tone(0xFF12694F,0xFF92E4BF)
+    val ACCENT_DOWN get() = tone(0xFF185A43,0xFF6CCE9E)
+    val TEXT get() = tone(0xFF17221E,0xFFF1F6F3)
+    val TEXT_DIM get() = tone(0xFF50645B,0xFFB1C4BA)
+    val ACCENT_TEXT get() = tone(0xFFFFFFFF,0xFF003826)
 }
 
 class Prefs(context: Context) {
-    private val sp = context.applicationContext
+    internal val sp = context.applicationContext
         .getSharedPreferences("serame_prefs", Context.MODE_PRIVATE)
 
     var keyHeight: Int
-        get() = sp.getInt("keyHeight", 46)
+        get() = sp.getInt("keyHeight", 48)
         set(v) { sp.edit().putInt("keyHeight", v).apply() }
 
-    // 0 off, 1 light, 2 medium, 3 strong
+    var light: Boolean
+        get() = sp.getBoolean("light", false)
+        set(v) { sp.edit().putBoolean("light", v).apply() }
+    var preview: Boolean
+        get() = sp.getBoolean("preview", false)
+        set(v) { sp.edit().putBoolean("preview", v).apply() }
+    var queue: List<String>
+        get() = runCatching {
+            val a = JSONArray(sp.getString("queue","[]"))
+            List(a.length()) { a.getString(it) }.filter { !it.startsWith(IMG_PREFIX) || isImageClip(it) }
+        }.getOrDefault(emptyList())
+        set(v) { sp.edit().putString("queue", JSONArray(v).toString()).apply() }
+
+    // Preserve the user's off/on preference; Android chooses the tap for this device.
     var vibration: Int
         get() = sp.getInt("vibration", 1)
         set(v) { sp.edit().putInt("vibration", v).apply() }
@@ -73,7 +89,8 @@ class Prefs(context: Context) {
 // Image clips are stored in the clip list as IMG_PREFIX + file name.
 const val IMG_PREFIX = "\u0001IMG:"
 
-fun isImageClip(s: String) = s.startsWith(IMG_PREFIX)
+private val clipName = Regex("[a-f0-9]{32,64}[.](png|jpg|gif|webp)")
+fun isImageClip(s: String) = s.startsWith(IMG_PREFIX) && clipName.matches(s.removePrefix(IMG_PREFIX))
 
 fun imageNameOf(s: String) = s.removePrefix(IMG_PREFIX)
 

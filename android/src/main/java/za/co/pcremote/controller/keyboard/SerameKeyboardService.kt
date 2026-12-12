@@ -14,8 +14,14 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.os.VibrationEffect
-import android.os.Vibrator
+import android.view.HapticFeedbackConstants
+import android.view.ViewConfiguration
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.StateListDrawable
+import android.widget.CheckBox
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.common.InputImage
 import android.text.InputType
 import android.text.TextUtils
 import android.util.TypedValue
@@ -59,6 +65,8 @@ private const val PAGE_SYM2 = 2
 private const val PAGE_EMOJI = 3
 private const val PAGE_CLIP = 4
 private const val PAGE_NUMPAD = 5
+private const val PAGE_SHORTCUTS = 6
+private const val PAGE_OCR = 7
 
 private const val MODE_TEXT = 0
 private const val MODE_EMAIL = 1
@@ -107,7 +115,21 @@ class SerameKeyboardService : InputMethodService() {
     private lateinit var prefs: Prefs
     private lateinit var clipboard: ClipboardManager
     private lateinit var audio: AudioManager
-    private var vibrator: Vibrator? = null
+    private var toolsOpen = false
+    private var shownShift = -1
+    private var cursorStart = 0
+    private var cursorEnd = 0
+    private var clipFilter = 0
+    private var selecting = false
+    private var scanId = 0
+    private var scanLines = emptyList<String>()
+    private var scanMessage = ""
+    private val queue get() = prefs.queue
+    private val candidates = mutableListOf<TextView>()
+    private var candidatePrefix: String? = null
+    private val refreshCandidates = Runnable { populateSuggestions() }
+    private val activePress = mutableSetOf<Runnable>()
+    private val thumbnails = android.util.LruCache<String,Bitmap>(8)
     private val handler = Handler(Looper.getMainLooper())
 
     private lateinit var outer: FrameLayout
@@ -151,7 +173,7 @@ class SerameKeyboardService : InputMethodService() {
         prefs = Prefs(this)
         clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        C.theme(prefs.light)
         clipboard.addPrimaryClipChangedListener(clipListener)
         DeviceCompanion.initialize(this)
         companionObserver = DeviceCompanion.observe { if (::companionBar.isInitialized) { buildCompanionBar();updateSuggestions() } }
@@ -170,6 +192,7 @@ class SerameKeyboardService : InputMethodService() {
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onCreateInputView(): View {
+        C.theme(prefs.light)
         outer = FrameLayout(this)
         outer.setBackgroundColor(C.BG)
         // The IME framework normally fits its own navigation region. Some
@@ -203,7 +226,7 @@ class SerameKeyboardService : InputMethodService() {
             layoutParams=LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(38))
             setBackgroundColor(C.BAR)
         }
-        root.addView(suggestionBar)
+        // The suggestion strip lives inside the toolbar.
         root.addView(body)
         outer.addView(root)
 
@@ -252,6 +275,13 @@ class SerameKeyboardService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         showNavigationBar()
+        C.theme(prefs.light)
+        if (::outer.isInitialized) outer.setBackgroundColor(C.BG)
+        cursorStart = info?.initialSelStart ?: -1
+        cursorEnd = info?.initialSelEnd ?: -1
+        toolsOpen = false
+        selecting = false
+        lastShiftTap = 0L
         words=WordSuggestions(prefs.learnedWords)
         typedWord=""
         val t = info?.inputType ?: 0
@@ -281,6 +311,8 @@ class SerameKeyboardService : InputMethodService() {
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart,oldSelEnd,newSelStart,newSelEnd,candidatesStart,candidatesEnd)
+        cursorStart = newSelStart
+        cursorEnd = newSelEnd
         updateSuggestions()
     }
 
@@ -292,35 +324,61 @@ class SerameKeyboardService : InputMethodService() {
     }
 
     private fun updateSuggestions() {
-        if(!::suggestionBar.isInitialized)return
-        suggestionBar.removeAllViews()
-        suggestionBar.visibility=if(suggestionsAllowed()&&page==PAGE_LETTERS)View.VISIBLE else View.GONE
-        if(suggestionBar.visibility!=View.VISIBLE)return
-        val ic=currentInputConnection?:return
-        if(!ic.getSelectedText(0).isNullOrEmpty())return
-        val prefix=WordSuggestions.prefix(ic.getTextBeforeCursor(48,0)?.toString().orEmpty())
-        for(word in words.suggest(prefix,prefs.learnWords)) {
-            val candidate=TextView(this).apply {
-                text=word;contentDescription="Insert $word";gravity=Gravity.CENTER
-                setTextColor(C.TEXT);setTextSize(TypedValue.COMPLEX_UNIT_SP,16f)
-                layoutParams=LinearLayout.LayoutParams(0,dp(38),1f)
-                setOnClickListener {
-                    val connection=currentInputConnection?:return@setOnClickListener
-                    if(!suggestionsAllowed()||!connection.getSelectedText(0).isNullOrEmpty())return@setOnClickListener
-                    val actual=WordSuggestions.prefix(connection.getTextBeforeCursor(48,0)?.toString().orEmpty())
-                    if(actual!=prefix){updateSuggestions();return@setOnClickListener}
-                    val tail=connection.getTextAfterCursor(48,0)?.toString().orEmpty().takeWhile { it.isLetter()||it=='\''||it=='’' }
-                    connection.beginBatchEdit()
-                    try {
-                        if(prefix.isNotEmpty()||tail.isNotEmpty())connection.deleteSurroundingText(prefix.length,tail.length)
-                        connection.commitText(word+" ",1)
-                    }finally{connection.endBatchEdit()}
-                    if(prefs.learnWords){words.learn(word);prefs.learnedWords=words.saved()}
-                    typedWord="";autoCapitalize();updateSuggestions()
-                }
-            }
-            suggestionBar.addView(candidate)
+        handler.removeCallbacks(refreshCandidates)
+        if (page == PAGE_LETTERS && !toolsOpen && suggestionsAllowed()) {
+            handler.postDelayed(refreshCandidates, 32)
         }
+    }
+
+    private fun setupCandidates() {
+        suggestionBar.removeAllViews()
+        candidates.clear()
+        candidatePrefix = null
+        suggestionBar.setBackgroundColor(C.BG)
+        repeat(3) { i ->
+            val option = TextView(this).apply {
+                gravity = Gravity.CENTER
+                setSingleLine()
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(if(i==1) C.ACCENT else C.TEXT)
+                textSize = 15f
+                setOnClickListener { insertSuggestion(text.toString()) }
+            }
+            candidates.add(option)
+            suggestionBar.addView(option,LinearLayout.LayoutParams(0,dp(42),1f))
+        }
+    }
+
+    private fun populateSuggestions() {
+        if (!isInputViewShown || !suggestionsAllowed() || page != PAGE_LETTERS || toolsOpen) return
+        val ic = currentInputConnection ?: return
+        val selection = cursorStart != cursorEnd
+        val prefix = if(selection) null else WordSuggestions.prefix(ic.getTextBeforeCursor(48,0)?.toString().orEmpty())
+        if (prefix == candidatePrefix) return
+        candidatePrefix = prefix
+        val options = if(prefix == null) emptyList() else words.suggest(prefix,prefs.learnWords)
+        candidates.forEachIndexed { i,v ->
+            val index = when(i) { 0 -> 1; 1 -> 0; else -> 2 }
+            val label = options.getOrNull(index).orEmpty()
+            if(v.text.toString()!=label) v.text = label
+            v.isEnabled = label.isNotEmpty()
+        }
+    }
+
+    private fun insertSuggestion(word:String) {
+        val prefix = candidatePrefix ?: return
+        val connection = currentInputConnection ?: return
+        if(word.isBlank() || !suggestionsAllowed() || !connection.getSelectedText(0).isNullOrEmpty())return
+        val actual=WordSuggestions.prefix(connection.getTextBeforeCursor(48,0)?.toString().orEmpty())
+        if(actual!=prefix){updateSuggestions();return}
+        val tail=connection.getTextAfterCursor(48,0)?.toString().orEmpty().takeWhile { it.isLetter() || it.code==39 || it=='’' }
+        connection.beginBatchEdit()
+        try {
+            if((prefix.isNotEmpty()||tail.isNotEmpty())&&!connection.deleteSurroundingText(prefix.length,tail.length))return
+            connection.commitText(word+" ",1)
+        } finally { connection.endBatchEdit() }
+        if(prefs.learnWords){words.learn(word);prefs.learnedWords=words.saved()}
+        typedWord="";autoCapitalize();updateSuggestions()
     }
 
     private fun learnTypedWord() {
@@ -333,6 +391,9 @@ class SerameKeyboardService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        scanId++
+        scanLines = emptyList()
+        cancelPresses()
         handler.removeCallbacksAndMessages(null)
         recognizer?.cancel()
         hideBubble()
@@ -369,25 +430,30 @@ class SerameKeyboardService : InputMethodService() {
     private fun bodyHeight() = (if (prefs.showNumberRow) 5 else 4) * (dp(prefs.keyHeight) + dp(6))
 
     private fun feedback(sound: Int) {
-        val ms = when (prefs.vibration) {
-            1 -> 8L
-            2 -> 16L
-            3 -> 30L
-            else -> 0L
+        if(prefs.vibration > 0) outer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        if(prefs.sound) audio.playSoundEffect(sound)
+    }
+
+    private fun cancelPresses() {
+        for (task in activePress) handler.removeCallbacks(task)
+        activePress.clear()
+        hideBubble()
+    }
+
+    private fun keyFace(rest: Int, down: Int, pill: Boolean): StateListDrawable {
+        fun face(color: Int) = InsetDrawable(roundBg(color).apply {
+            cornerRadius = dp(if(pill) 24 else 10).toFloat()
+        },dp(2),dp(3),dp(2),dp(3))
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed),face(down))
+            addState(intArrayOf(),face(rest))
         }
-        if (ms > 0) {
-            try {
-                vibrator?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
-            } catch (e: Exception) {
-            }
-        }
-        if (prefs.sound) audio.playSoundEffect(sound)
     }
 
     // ---------- Key bubble ----------
 
     private fun showBubble(anchor: View, text: String) {
-        if (text.isBlank()) return
+        if (!prefs.preview || isPassword || text.isBlank()) return
         val a = IntArray(2)
         val o = IntArray(2)
         anchor.getLocationInWindow(a)
@@ -427,7 +493,8 @@ class SerameKeyboardService : InputMethodService() {
         val down = if (style == STYLE_ACCENT) C.ACCENT_DOWN else C.KEY_DOWN
 
         val tv = TextView(this)
-        tv.text = label
+        tv.text = if(label=="space") "Serame" else label
+        tv.setSingleLine()
         tv.contentDescription = when (label) {
             "⌫" -> "Delete"
             "⇧" -> "Shift"
@@ -438,17 +505,18 @@ class SerameKeyboardService : InputMethodService() {
         tv.gravity = Gravity.CENTER
         tv.setTextColor(if (style == STYLE_ACCENT) C.ACCENT_TEXT else C.TEXT)
         val size = when {
-            label.length == 1 -> 20f
+            label.length == 1 && label[0].isDigit() -> 18f
+            label.length == 1 -> 22f
             label.length <= 4 -> 14f
             else -> 12f
         }
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
-        tv.background = roundBg(rest)
-        tv.elevation = dp(1).toFloat()
-        val lp = LinearLayout.LayoutParams(0, dp(prefs.keyHeight), weight)
-        lp.setMargins(dp(3), dp(3), dp(3), dp(3))
-        tv.layoutParams = lp
-
+        tv.background = keyFace(rest,down,style != STYLE_NORMAL)
+        tv.layoutParams = LinearLayout.LayoutParams(0,dp(prefs.keyHeight)+dp(6),weight)
+        tv.setPadding(0,0,0,0)
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        var startX = 0f
+        var drift = 0
         var longFired = false
         var canceled = false
         val repeater = object : Runnable {
@@ -468,31 +536,50 @@ class SerameKeyboardService : InputMethodService() {
             }
         }
 
+        tv.setOnClickListener { onTap() }
+        tv.isSoundEffectsEnabled = false
+        fun release(v: View) {
+            handler.removeCallbacks(longPress)
+            handler.removeCallbacks(repeater)
+            activePress.remove(longPress)
+            activePress.remove(repeater)
+            v.isPressed = false
+            if (bubble) hideBubble()
+        }
         tv.setOnTouchListener { v, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     longFired = false
                     canceled = false
-                    v.background = roundBg(down)
+                    v.isPressed = true
+                    startX = e.x
+                    drift = 0
                     feedback(sound)
-                    if (bubble) showBubble(v, (v as TextView).text.toString())
-                    handler.postDelayed(longPress, 380)
+                    if (bubble && prefs.preview) showBubble(v, tv.text.toString())
+                    if (repeat || alts.isNotEmpty()) {
+                        activePress.add(longPress)
+                        activePress.add(repeater)
+                        handler.postDelayed(longPress, 380)
+                    }
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (e.x < 0 || e.x >= v.width || e.y < 0 || e.y >= v.height) {
+                    if(label=="space" && !canceled && !isPassword && !DeviceCompanion.typingToPC) {
+                        val steps = ((e.x-startX)/dp(11)).toInt()
+                        if(steps != drift) {
+                            val code = if(steps<drift) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+                            kotlin.repeat(kotlin.math.abs(steps-drift).coerceAtMost(32)){sendDownUpKeyEvents(code)}
+                            drift=steps
+                            longFired=true
+                            typedWord=""
+                        }
+                    } else if (!canceled && (e.x < -slop || e.x >= v.width+slop || e.y < -slop || e.y >= v.height+slop)) {
                         canceled = true
-                        handler.removeCallbacks(longPress)
-                        handler.removeCallbacks(repeater)
-                        v.background = roundBg(rest)
-                        hideBubble()
+                        release(v)
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    handler.removeCallbacks(longPress)
-                    handler.removeCallbacks(repeater)
-                    v.background = roundBg(if (v === shiftKey && shift != OFF) C.ACCENT else rest)
-                    hideBubble()
-                    if (e.actionMasked == MotionEvent.ACTION_UP && !longFired && !canceled) onTap()
+                    release(v)
+                    if (e.actionMasked == MotionEvent.ACTION_UP && !longFired && !canceled) v.performClick()
                 }
             }
             true
@@ -513,8 +600,9 @@ class SerameKeyboardService : InputMethodService() {
         }
         tv.gravity = Gravity.CENTER
         tv.setTextColor(C.TEXT)
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-        tv.background = roundBg(C.BAR)
+        tv.setSingleLine()
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, if(label.length>2) 13f else 19f)
+        tv.background = roundBg(C.BG)
         val lp = LinearLayout.LayoutParams(0, dp(38), 1f)
         lp.setMargins(dp(3), dp(3), dp(3), dp(3))
         tv.layoutParams = lp
@@ -573,6 +661,8 @@ class SerameKeyboardService : InputMethodService() {
 
     private fun render() {
         if (!::outer.isInitialized) return
+        cancelPresses()
+        shownShift = -1
         applyOneHanded()
         buildTopBar()
         body.removeAllViews()
@@ -584,6 +674,8 @@ class SerameKeyboardService : InputMethodService() {
             PAGE_SYM2 -> renderSymbols(2)
             PAGE_EMOJI -> renderEmoji()
             PAGE_CLIP -> renderClipboard()
+            PAGE_SHORTCUTS -> renderShortcuts()
+            PAGE_OCR -> renderScan()
             PAGE_NUMPAD -> renderNumpad()
         }
         refreshLetters()
@@ -598,32 +690,55 @@ class SerameKeyboardService : InputMethodService() {
         root.layoutParams = FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT, g)
     }
 
+    private fun letters() {
+        page = if(fieldMode in MODE_NUMBER..MODE_DATETIME) PAGE_NUMPAD else PAGE_LETTERS
+        selecting = false
+        toolsOpen = false
+        scanLines = emptyList()
+        render()
+    }
+
     private fun buildTopBar() {
         topBar.removeAllViews()
-        val brand = TextView(this)
-        brand.text = "Elleson"
-        brand.setTextColor(C.ACCENT)
-        brand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-        brand.gravity = Gravity.CENTER_VERTICAL
-        brand.setPadding(dp(10), 0, 0, 0)
-        brand.layoutParams = LinearLayout.LayoutParams(0, dp(38), 1.35f)
-        topBar.addView(brand)
-        topBar.addView(barKey("😊") { page = PAGE_EMOJI; render() })
-        topBar.addView(barKey("📋") { page = PAGE_CLIP; render() })
-        topBar.addView(barKey("↔") {
-            prefs.oneHanded = (prefs.oneHanded + 1) % 3
-            applyOneHanded()
-        })
-        topBar.addView(barKey("⚙") { openSettings() })
-        if(DeviceCompanion.connected)topBar.addView(barKey("PC"){manualTools=!manualTools;buildCompanionBar()})
+        fun icon(label: String, description: String, onTap: () -> Unit) {
+            topBar.addView(barKey(label,onTap).apply {
+                contentDescription=description
+                layoutParams=LinearLayout.LayoutParams(dp(42),dp(42))
+                if(label=="⠿" || label=="⚡")setTextColor(C.ACCENT)
+            })
+        }
+        if(page in listOf(PAGE_CLIP,PAGE_SHORTCUTS,PAGE_OCR)) {
+            icon("←","Back to keyboard"){letters()}
+            val heading = when(page) { PAGE_CLIP -> "Clipboard"; PAGE_OCR -> "Scan text"; else -> "Shortcuts" }
+            topBar.addView(barKey(heading) { letters() }.apply { textSize=16f })
+            if (page==PAGE_CLIP) {
+                icon("＋","Add screenshot"){
+                    startActivity(Intent(this,ImportScreenshot::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+            icon("⚙","Keyboard settings"){openSettings()}
+        } else {
+            icon(if(toolsOpen)"×" else "⠿","Keyboard tools"){toolsOpen=!toolsOpen;buildTopBar();updateSuggestions()}
+            if(!isPassword) icon("⚡","Text shortcuts"){page=PAGE_SHORTCUTS;render()}
+            if(!toolsOpen && page==PAGE_LETTERS && suggestionsAllowed()) {
+                setupCandidates()
+                topBar.addView(suggestionBar, LinearLayout.LayoutParams(0,dp(42),1f))
+            } else {
+                topBar.addView(barKey("↔"){prefs.oneHanded=(prefs.oneHanded+1)%3;applyOneHanded()})
+                if(!isPassword)topBar.addView(barKey("PC"){manualTools=!manualTools;buildCompanionBar()})
+                topBar.addView(barKey("⚙"){openSettings()})
+            }
+            if(!isPassword && queue.isNotEmpty() && !DeviceCompanion.typingToPC)
+                icon("▸"+queue.size,"Paste next queued clip"){pasteNext()}
+            if(!isPassword) icon("📋","Clipboard history"){page=PAGE_CLIP;clipFilter=0;render()}
+        }
         buildCompanionBar()
     }
 
     private fun buildCompanionBar(){
         if(!::companionBar.isInitialized)return
         companionBar.removeAllViews()
-        val ownApp=currentInputEditorInfo?.packageName==packageName
-        companionBar.visibility=if(!isPassword&&(ownApp||manualTools))View.VISIBLE else View.GONE
+        companionBar.visibility=if(!isPassword&&(DeviceCompanion.typingToPC||manualTools))View.VISIBLE else View.GONE
         if(companionBar.visibility!=View.VISIBLE)return
         val status=TextView(this).apply{text=DeviceCompanion.state;setTextColor(C.TEXT_DIM);setTextSize(TypedValue.COMPLEX_UNIT_SP,11f);setPadding(dp(8),dp(3),dp(8),dp(3));maxLines=1;ellipsize=TextUtils.TruncateAt.END}
         companionBar.addView(status)
@@ -695,7 +810,7 @@ class SerameKeyboardService : InputMethodService() {
     }
 
     private fun renderSymbols(n: Int) {
-        if (prefs.showNumberRow) body.addView(charRow(NUMBERS))
+        if (n == 1 || prefs.showNumberRow) body.addView(charRow(NUMBERS))
         if (n == 1) {
             body.addView(charRow("@#\$%&-+()/"))
             val r = rowLayout()
@@ -837,63 +952,200 @@ class SerameKeyboardService : InputMethodService() {
         return tv
     }
 
-    private fun renderClipboard() {
+    private fun shelfList(): LinearLayout {
         val scroll = ScrollView(this)
-        scroll.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            bodyHeight() - (dp(prefs.keyHeight) + dp(6))
-        )
-        val list = LinearLayout(this)
-        list.orientation = LinearLayout.VERTICAL
-
-        val clips = prefs.clips
-        if (clips.isEmpty()) {
-            val empty = TextView(this)
-            empty.text = "Nothing copied yet.\nText and images you copy show up here."
-            empty.setTextColor(C.TEXT_DIM)
-            empty.gravity = Gravity.CENTER
-            empty.setPadding(dp(16), dp(40), dp(16), dp(16))
-            list.addView(empty)
+        body.addView(scroll, LinearLayout.LayoutParams(-1, bodyHeight() - dp(48)))
+        return LinearLayout(this).also {
+            it.orientation = LinearLayout.VERTICAL
+            scroll.addView(it)
         }
-        for (c in clips) {
-            if (isImageClip(c)) {
-                list.addView(imageClipView(imageNameOf(c)))
-                continue
-            }
-            val item = TextView(this)
-            item.text = c
-            item.setTextColor(C.TEXT)
-            item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            item.maxLines = 2
-            item.ellipsize = TextUtils.TruncateAt.END
-            item.setPadding(dp(12), dp(10), dp(12), dp(10))
-            item.background = roundBg(C.KEY)
-            val lp = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            lp.setMargins(dp(3), dp(3), dp(3), dp(3))
-            item.layoutParams = lp
-            item.setOnClickListener {
-                feedback(AudioManager.FX_KEYPRESS_STANDARD)
-                commit(c)
-            }
-            list.addView(item)
-        }
-        scroll.addView(list)
-        body.addView(scroll)
-
-        val bar = rowLayout()
-        bar.addView(key("ABC", 1.5f, STYLE_SPECIAL) { page = PAGE_LETTERS; render() })
-        bar.addView(key("Clear all", 2f, STYLE_SPECIAL) {
-            prefs.clips = emptyList()
-            clearClipFiles(this)
-            render()
-        })
-        bar.addView(spacer(5f))
-        body.addView(bar)
     }
 
-    // ---------- Typing ----------
+    private fun actionRow(vararg actions: Pair<String, () -> Unit>) {
+        val row = rowLayout()
+        for ((label, action) in actions) row.addView(barKey(label,action).apply {
+            textSize=13f
+            background=roundBg(if(label.startsWith("Paste")) C.ACCENT else C.SPECIAL)
+            setTextColor(if(label.startsWith("Paste")) C.ACCENT_TEXT else C.TEXT)
+        })
+        body.addView(row, LinearLayout.LayoutParams(-1,dp(48)))
+    }
+
+    private fun card(value: String): TextView = TextView(this).apply {
+        text=value
+        setTextColor(C.TEXT)
+        textSize=15f
+        setPadding(dp(14),dp(12),dp(14),dp(12))
+        minHeight=dp(54)
+        gravity=Gravity.CENTER_VERTICAL
+        background=roundBg(C.KEY)
+        layoutParams=LinearLayout.LayoutParams(-1,-2).apply { setMargins(dp(3),dp(3),dp(3),dp(3)) }
+    }
+
+    private fun renderShortcuts() {
+        val list=shelfList()
+        for(line in prefs.shortcuts.lineSequence()) {
+            val tag=line.substringBefore('=').trim()
+            val value=line.substringAfter('=',"").trim()
+            if(tag.isEmpty() || value.isEmpty()) continue
+            list.addView(card(tag+"     "+value).apply {
+                setOnClickListener { commit(value); letters() }
+            })
+        }
+        if(list.childCount==0)list.addView(card("Add text shortcuts in keyboard settings."))
+        actionRow("ABC" to {letters()}, "Edit shortcuts" to {openSettings()})
+    }
+
+    private fun toggleQueued(item: String) {
+        val selected=queue
+        if(selected.size>=50 && item !in selected) {
+            toast("Queue holds 50 items")
+            return
+        }
+        prefs.queue=PasteQueue.toggle(selected,item)
+        buildTopBar()
+        val scroll=(body.getChildAt(0) as? ScrollView)?.scrollY ?: 0
+        body.removeAllViews()
+        renderClipboard()
+        (body.getChildAt(0) as? ScrollView)?.let { it.post { it.scrollTo(0,scroll) } }
+    }
+
+    private fun pasteNext() {
+        if(isPassword || DeviceCompanion.typingToPC) return
+        val items=queue
+        val item=items.firstOrNull() ?: return
+        val pasted = if(isImageClip(item)) pasteImage(imageNameOf(item))
+            else currentInputConnection?.commitText(item,1)==true
+        if(pasted) {
+            prefs.queue=PasteQueue.advance(items,true)
+            typedWord=""
+            if(page==PAGE_CLIP) letters() else { buildTopBar(); updateSuggestions() }
+            autoCapitalize()
+        } else toast("Paste unavailable · kept in queue")
+    }
+
+    private fun renderClipboard() {
+        val list=shelfList()
+        val selected=queue
+        val history=when(clipFilter) {
+            1 -> prefs.clips.filter(::isImageClip)
+            2 -> selected
+            else -> prefs.clips
+        }
+        if(history.isEmpty())list.addView(card(when(clipFilter) {
+            1 -> "Tap ＋ to add a screenshot from Photos."
+            2 -> "Choose Select, then tap clips in the order you want to paste."
+            else -> "Copy text or images, or tap ＋ to add a screenshot."
+        }))
+        for(item in history) {
+            val row=rowLayout()
+            val number=selected.indexOf(item)+1
+            val image=isImageClip(item)
+            val view=if(image) imageClipView(imageNameOf(item)) else card(item).apply {
+                maxLines=3;ellipsize=TextUtils.TruncateAt.END
+            }
+            view.layoutParams=LinearLayout.LayoutParams(0,if(image)dp(96) else -2,1f).apply {setMargins(dp(3),dp(3),dp(3),dp(3))}
+            view.setOnClickListener {
+                when {
+                    selecting || clipFilter==2 -> toggleQueued(item)
+                    image -> { if(pasteImage(imageNameOf(item)))letters() }
+                    else -> { commit(item);letters() }
+                }
+            }
+            view.setOnLongClickListener { selecting=true;toggleQueued(item);true }
+            row.addView(view)
+            if(image) row.addView(barKey("Scan"){scan(imageNameOf(item))}.apply {
+                layoutParams=LinearLayout.LayoutParams(dp(58),dp(48))
+                setTextColor(C.ACCENT)
+            })
+            val button=barKey(if(number>0)"$number" else "+"){toggleQueued(item)}.apply {
+                contentDescription=if(number>0)"Remove queue item $number" else "Add to paste queue"
+                layoutParams=LinearLayout.LayoutParams(dp(44),dp(44))
+                background=roundBg(if(number>0)C.ACCENT else C.SPECIAL)
+                setTextColor(if(number>0)C.ACCENT_TEXT else C.TEXT)
+            }
+            row.addView(button)
+            list.addView(row)
+        }
+        if(clipFilter==2) actionRow(
+            "All" to {clipFilter=0;selecting=false;render()},
+            "Clear queue" to {prefs.queue=emptyList();clipFilter=0;selecting=false;render()},
+            "Paste next" to {pasteNext()}
+        ) else actionRow(
+            (if(clipFilter==1)"All" else "Images") to {clipFilter=1-clipFilter;render()},
+            (if(selecting)"Done" else "Select") to {selecting=!selecting;render()},
+            "Queue "+selected.size to {clipFilter=2;render()},
+            (if(selected.isEmpty())"ABC" else "Paste next") to {if(selected.isEmpty())letters() else pasteNext()}
+        )
+    }
+
+    private fun toast(message:String) = Toast.makeText(this,message,Toast.LENGTH_SHORT).show()
+
+    private fun scan(name:String) {
+        val id=++scanId
+        scanLines=emptyList()
+        scanMessage="Reading screenshot on this phone…"
+        page=PAGE_OCR
+        render()
+        clipWorker.execute {
+            val file=File(filesDir,"clips/$name")
+            val result=runCatching {
+                val size=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+                BitmapFactory.decodeFile(file.path,size)
+                require(size.outWidth>0 && size.outHeight>0)
+                var scale=1
+                while(maxOf(size.outWidth,size.outHeight)/scale>3200)scale*=2
+                val bitmap=BitmapFactory.decodeFile(file.path,BitmapFactory.Options().apply { inSampleSize=scale })
+                    ?: error("Image unavailable")
+                val reader=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                try {
+                    val image=InputImage.fromBitmap(bitmap,0)
+                    val recognized=com.google.android.gms.tasks.Tasks.await(reader.process(image))
+                    recognized.textBlocks.flatMap { it.lines }.map { it.text.trim() }.filter { it.isNotEmpty() }.take(200)
+                } finally { reader.close();bitmap.recycle() }
+            }
+            handler.post {
+                if(instance!==this || page!=PAGE_OCR || scanId!=id || isPassword)return@post
+                scanLines=result.getOrDefault(emptyList())
+                scanMessage=if(result.isFailure)"Could not read this screenshot." else "No text found in the image."
+                render()
+            }
+        }
+    }
+
+    private fun renderScan() {
+        val list=shelfList()
+        if(scanLines.isEmpty())list.addView(card(scanMessage))
+        val checks=scanLines.map { line ->
+            CheckBox(this).apply {
+                text=line;setTextColor(C.TEXT);textSize=15f;minHeight=dp(46)
+                list.addView(this)
+            }
+        }
+        fun chosen() = checks.filter { it.isChecked }.map { it.text.toString() }
+        fun selectedText() = chosen().joinToString("\n")
+        actionRow(
+            "Back" to {page=PAGE_CLIP;render()},
+            "All" to {val on=checks.any { !it.isChecked };checks.forEach { it.isChecked=on }},
+            "Queue" to {
+                val entries=chosen()
+                if(entries.isEmpty())toast("Select a line first")
+                else if((queue+entries).distinct().size>50) toast("Queue holds 50 items")
+                else {
+                    prefs.queue=(queue+entries).distinct()
+                    page=PAGE_CLIP;clipFilter=2;render()
+                }
+            },
+            "Save" to {
+                val text=selectedText()
+                if(text.isBlank())toast("Select a line first") else {addClip(text);clipFilter=0;page=PAGE_CLIP;render()}
+            },
+            "Paste" to {
+                val text=selectedText()
+                if(text.isBlank())toast("Select a line first") else {commit(text);letters()}
+            }
+        )
+    }
 
     private fun commit(text: String) {
         if(DeviceCompanion.typingToPC){DeviceCompanion.type(text);return}
@@ -907,10 +1159,12 @@ class SerameKeyboardService : InputMethodService() {
         val out = if (shift != OFF) c.uppercaseChar() else c
         if(ctrl||alt){val codes=mutableListOf<Int>();if(ctrl)codes.add(17);if(alt)codes.add(18);codes.add(c.uppercaseChar().code);DeviceCompanion.shortcut(*codes.toIntArray());ctrl=false;alt=false;buildCompanionBar()}
         else if(DeviceCompanion.typingToPC)DeviceCompanion.type(out.toString())else currentInputConnection?.commitText(out.toString(), 1)
-        typedWord=if(suggestionsAllowed())WordSuggestions.prefix(currentInputConnection?.getTextBeforeCursor(48,0)?.toString().orEmpty())else ""
-        if (shift == ONCE) shift = OFF
-        autoCapitalize()
-        refreshLetters()
+        typedWord=if(suggestionsAllowed())(typedWord+out).takeLast(40) else ""
+        if (shift == ONCE) {
+            shift = OFF
+            refreshLetters()
+        }
+        lastShiftTap = 0L
         updateSuggestions()
     }
 
@@ -937,7 +1191,7 @@ class SerameKeyboardService : InputMethodService() {
             }
         }
         autoCapitalize()
-        typedWord=WordSuggestions.prefix(ic.getTextBeforeCursor(48,0)?.toString().orEmpty())
+        typedWord=typedWord.dropLast(1)
         updateSuggestions()
     }
 
@@ -1014,8 +1268,11 @@ class SerameKeyboardService : InputMethodService() {
     }
 
     private fun refreshLetters() {
+        if(shownShift == shift) return
+        shownShift=shift
         for ((tv, c) in letterKeys) {
             tv.text = if (shift != OFF) c.uppercaseChar().toString() else c.toString()
+            tv.contentDescription = tv.text
         }
         shiftKey?.let {
             it.text = when (shift) {
@@ -1023,7 +1280,7 @@ class SerameKeyboardService : InputMethodService() {
                 ONCE -> "⬆"
                 else -> "⇧"
             }
-            it.background = roundBg(if (shift != OFF) C.ACCENT else C.SPECIAL)
+            it.background = keyFace(if (shift != OFF) C.ACCENT else C.SPECIAL,C.KEY_DOWN,true)
             it.setTextColor(if (shift != OFF) C.ACCENT_TEXT else C.TEXT)
         }
     }
@@ -1032,6 +1289,7 @@ class SerameKeyboardService : InputMethodService() {
 
     private fun onClipChanged() {
         try {
+            if(isPassword && isInputViewShown)return
             val clip = clipboard.primaryClip ?: return
             if (clip.itemCount == 0) return
             val desc = clip.description
@@ -1048,7 +1306,8 @@ class SerameKeyboardService : InputMethodService() {
                 return
             }
 
-            val t = item.coerceToText(this)?.toString()?.trim() ?: return
+            val t = item.text?.toString()?.trim() ?: return
+            if(t.startsWith(IMG_PREFIX))return
             if (t.isEmpty() || t.length > 2000) return
             addClip(t)
         } catch (e: Exception) {
@@ -1056,19 +1315,22 @@ class SerameKeyboardService : InputMethodService() {
     }
 
     private fun addClip(entry: String) {
+        if(entry.startsWith(IMG_PREFIX) && !isImageClip(entry))return
         val list = prefs.clips.toMutableList()
         list.remove(entry)
         list.add(0, entry)
-        val kept = list.take(20)
+        val kept = list.take(50)
         prefs.clips = kept
         // delete image files that fell off the list
-        val keepNames = kept.filter { isImageClip(it) }.map { imageNameOf(it) }.toSet()
-        File(filesDir, "clips").listFiles()?.forEach {
-            if (it.name !in keepNames&&!DeviceCompanion.ownsClipboardFile(it.name)) it.delete()
+        val keepNames = (kept + queue).filter { isImageClip(it) }.map { imageNameOf(it) }.toSet()
+        if(list.size>50) list.drop(50).filter(::isImageClip).map(::imageNameOf).forEach { name ->
+            if(name !in keepNames && !DeviceCompanion.ownsClipboardFile(name))File(filesDir,"clips/$name").delete()
         }
+        if (page == PAGE_CLIP && isInputViewShown) render()
     }
 
-    private fun saveImageClip(uri: Uri) {
+    internal fun saveImageClip(uri: Uri) {
+        if(uri.scheme!="content") return
         val existing=uri.lastPathSegment.orEmpty()
         if(uri.authority=="$packageName.clipfiles"&&existing.matches(Regex("[a-f0-9]{64}\\.png"))&&File(filesDir,"clips/$existing").isFile){addClip(IMG_PREFIX+existing);return}
         clipWorker.execute{
@@ -1089,7 +1351,7 @@ class SerameKeyboardService : InputMethodService() {
         dir.mkdirs()
         val name = "$hash.$ext"
         val file = File(dir, name)
-        if (!file.exists()) file.writeBytes(bytes)
+        if (!file.exists()) runCatching { file.writeBytes(bytes) }.getOrElse { return@execute }
         handler.post{addClip(IMG_PREFIX + name)}
         }
     }
@@ -1106,7 +1368,7 @@ class SerameKeyboardService : InputMethodService() {
         bounds.inJustDecodeBounds = true
         BitmapFactory.decodeFile(file.path, bounds)
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= 400 && bounds.outHeight / (sample * 2) >= 400) {
+        while (maxOf(bounds.outWidth,bounds.outHeight) / sample > 620) {
             sample *= 2
         }
         val opts = BitmapFactory.Options()
@@ -1120,8 +1382,14 @@ class SerameKeyboardService : InputMethodService() {
         iv.scaleType = ImageView.ScaleType.FIT_CENTER
         iv.setPadding(dp(6), dp(6), dp(6), dp(6))
         iv.background = roundBg(C.KEY)
-        val bmp = decodeThumb(file)
-        if (bmp != null) iv.setImageBitmap(bmp)
+        val bmp = thumbnails.get(name)
+        if (bmp != null) iv.setImageBitmap(bmp) else clipWorker.execute {
+            val thumb = runCatching { decodeThumb(file) }.getOrNull()
+            if(thumb!=null) {
+                thumbnails.put(name,thumb)
+                handler.post { if(iv.isAttachedToWindow) iv.setImageBitmap(thumb) }
+            }
+        }
         val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120))
         lp.setMargins(dp(3), dp(3), dp(3), dp(3))
         iv.layoutParams = lp
@@ -1132,11 +1400,11 @@ class SerameKeyboardService : InputMethodService() {
         return iv
     }
 
-    private fun pasteImage(name: String) {
+    private fun pasteImage(name: String): Boolean {
         val file = File(File(filesDir, "clips"), name)
         if (!file.exists()) {
             Toast.makeText(this, "Image is no longer available", Toast.LENGTH_SHORT).show()
-            return
+            return false
         }
         val uri = FileProvider.getUriForFile(this, "$packageName.clipfiles", file)
         val ic = currentInputConnection
@@ -1171,6 +1439,7 @@ class SerameKeyboardService : InputMethodService() {
                 Toast.makeText(this, "Couldn't paste image", Toast.LENGTH_SHORT).show()
             }
         }
+        return ok
     }
 }
 

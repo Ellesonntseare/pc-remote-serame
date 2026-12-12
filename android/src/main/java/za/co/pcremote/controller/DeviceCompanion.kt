@@ -133,6 +133,16 @@ object DeviceCompanion {
         val bytes = body.byteStream().use { readBounded(it, limit) }
         return JSONObject(bytes.toString(Charsets.UTF_8))
     }
+    /** Uses the active owner's transfer service. Never persists session cookies. */
+    internal fun keyboardTransfer(): KeyboardTransfer {
+        val current = link ?: error("Open Elleson Hub and sign in first.")
+        check(connected) { "Wait for the PC connection, then try again." }
+        return KeyboardTransfer(client) { path ->
+            check(link === current && connected) { "PC connection changed." }
+            request(current, path)
+        }
+    }
+
     private fun openSocket(current: Link) {
         if (link !== current || socket != null) return
         val url = current.origin.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + "/api/device-channel"
@@ -191,7 +201,14 @@ object DeviceCompanion {
             }
         }
     }
+    private val keyboardOptions get() = app.getSharedPreferences("serame_sync", Context.MODE_PRIVATE)
+    private fun mayReceive(image: Boolean) = keyboardOptions.getBoolean("receive",true) &&
+        (!image || keyboardOptions.getBoolean("images",true))
+    private fun maySend(image: Boolean) = keyboardOptions.getBoolean("send",true) &&
+        (!image || keyboardOptions.getBoolean("images",true))
+
     private fun receivePicture(current: Link, value: JSONObject) {
+        if (!mayReceive(true)) return
         if (!picturesEnabled) return
         val hash = value.optString("hash")
         if (!hash.matches(Regex("[a-f0-9]{64}"))) return
@@ -227,7 +244,7 @@ object DeviceCompanion {
         applyClip(current, value, clip)
     }
     private fun applyClip(current: Link, value: JSONObject, clip: ClipData) {
-        if (link !== current || !sharedEnabled) return
+        if (link !== current || !sharedEnabled || !mayReceive(clip.description.hasMimeType("image/*"))) return
         suppressedClip = clip
         runCatching { clipboard.setPrimaryClip(clip) }.onSuccess {appliedId = value.optString("id"); appliedHash = value.optString("hash"); lastLocalHash = appliedHash}
             .onFailure {revision=0;notifyState("Android paused clipboard access · open Elleson Hub")}
@@ -240,6 +257,7 @@ object DeviceCompanion {
         if (sensitive || clip.itemCount == 0) return
         val item = clip.getItemAt(0)
         val current = link ?: return
+        if (!maySend(clip.description.hasMimeType("image/*"))) return
         val copiedAt = System.currentTimeMillis(); lastCopyTime = copiedAt
         val text = item.text?.toString()
         if (text != null) {
@@ -271,6 +289,7 @@ object DeviceCompanion {
         if (ready) publish(current, copy)
     }
     private fun publish(current: Link, copy: Pending) {
+        if (!maySend(copy.value.optString("kind")=="image")) { pending = null; return }
         if (pending !== copy || link !== current || publishing === copy) return
         publishing = copy
         worker.execute {

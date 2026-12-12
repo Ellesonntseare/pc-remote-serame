@@ -22,10 +22,18 @@ internal class WordSuggestions(saved: String = "") {
     fun suggest(prefix: String, personal: Boolean = true): List<String> {
         if(prefix.isNotEmpty()&&!valid(prefix,1))return emptyList()
         val key=prefix.lowercase(Locale.ROOT)
-        val ranked=(if(personal)learned.keys else emptySet()).plus(common).distinct()
-            .filter { it.startsWith(key)&&it!=key }
-            .sortedWith(compareByDescending<String> { if(personal)learned[it]?:0 else 0 }.thenBy { common.indexOf(it).let { n->if(n<0)Int.MAX_VALUE else n } }.thenBy { it })
-        return ranked.take(3).map { word ->
+        val ranked = ArrayList<String>(3)
+        if (personal) {
+            learned.keys.asSequence().filter { it != key && it.startsWith(key) }
+                .sortedWith(compareByDescending<String> { learned[it] ?: 0 }
+                    .thenBy { index[it] ?: Int.MAX_VALUE }.thenBy { it })
+                .take(3).forEach { ranked.add(it) }
+        }
+        for (candidate in common) {
+            if (ranked.size == 3) break
+            if (candidate != key && candidate.startsWith(key) && candidate !in ranked) ranked.add(candidate)
+        }
+        return ranked.map { word ->
             when {
                 prefix.length>1&&prefix.all { !it.isLetter()||it.isUpperCase() } -> word.uppercase(Locale.ROOT)
                 prefix.firstOrNull()?.isUpperCase()==true -> word.replaceFirstChar { it.titlecase(Locale.ROOT) }
@@ -48,5 +56,6 @@ internal class WordSuggestions(saved: String = "") {
             "stop sure take talk tell text then there these thing those through together too transfer try two typing " +
             "under understand until update use very video wait way week well were while wish without word would write " +
             "wrong year yourself myself myself I'm I'll it's don't can't isn't let's we've you're that's").split(' ').map { it.lowercase(Locale.ROOT) }.distinct()
+        private val index = common.withIndex().associate { it.value to it.index }
     }
 }
