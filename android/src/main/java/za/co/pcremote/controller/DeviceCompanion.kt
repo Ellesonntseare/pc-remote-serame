@@ -133,6 +133,17 @@ object DeviceCompanion {
         val bytes = body.byteStream().use { readBounded(it, limit) }
         return JSONObject(bytes.toString(Charsets.UTF_8))
     }
+    internal fun keyboardScope():String? = link?.let {
+        hash((it.origin+"\n"+it.account+"\n"+it.id).toByteArray())
+    }
+    private val dailyCheck=object:Runnable {
+        override fun run() {
+            if(!connected)return
+            za.co.pcremote.controller.keyboard.DailyBackup.checkDue(app)
+            main.postDelayed(this,3600000L)
+        }
+    }
+
     /** Uses the active owner's transfer service. Never persists session cookies. */
     internal fun keyboardTransfer(): KeyboardTransfer {
         val current = link ?: error("Open Elleson Hub and sign in first.")
@@ -181,6 +192,8 @@ object DeviceCompanion {
                 if (!clipboardSendEnabled) pending = null
                 picturesEnabled = value.optBoolean("images", true)
                 ready = true
+                main.removeCallbacks(dailyCheck)
+                main.post(dailyCheck)
                 notifyState(if (sharedEnabled) "Connected · shared clipboard" else "Connected · clipboard paused")
                 if (!sharedEnabled) { pending=null; return }
                 val local = pending

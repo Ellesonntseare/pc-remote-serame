@@ -7,6 +7,11 @@ object C {
     private var light = false
     fun theme(useLight: Boolean) { light = useLight }
     private fun tone(day: Long, night: Long) = (if (light) day else night).toInt()
+    val PAPER get() = tone(0xFFFCFDFB,0xFF161A19)
+    val FUNCTION get() = tone(0xFF163D31,0xFFD5F6E6)
+    val SHEET get() = tone(0xFFEFF5F1,0xFF29332E)
+    val RULE get() = tone(0xFFBFCEC6,0xFF43544B)
+    val NUMBER get() = tone(0xFFF5F8F6,0xFF303835)
     val BG get() = tone(0xFFE2EBE6,0xFF202724)
     val BAR get() = tone(0xFFD9E7DF,0xFF29332E)
     val KEY get() = tone(0xFFFFFFFF,0xFF37403D)
@@ -28,8 +33,11 @@ class Prefs(context: Context) {
         set(v) { sp.edit().putInt("keyHeight", v).apply() }
 
     var light: Boolean
-        get() = sp.getBoolean("light", false)
+        get() = sp.getBoolean("light", true)
         set(v) { sp.edit().putBoolean("light", v).apply() }
+    var borders: Boolean
+        get() = sp.getBoolean("borders", true)
+        set(v) { sp.edit().putBoolean("borders",v).apply() }
     var preview: Boolean
         get() = sp.getBoolean("preview", false)
         set(v) { sp.edit().putBoolean("preview", v).apply() }

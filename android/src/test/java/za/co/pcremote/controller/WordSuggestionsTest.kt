@@ -8,6 +8,7 @@ class WordSuggestionsTest {
     @Test fun completesPrefixAndPreservesCapitalization() {
         val words=WordSuggestions()
         assertTrue(words.suggest("key").contains("keyboard"))
+        assertEquals(listOf("way","wait","walk"),words.suggest("wa"))
         assertTrue(words.suggest("Hel").contains("Hello"))
         assertTrue(words.suggest("HEL").contains("HELLO"))
         assertEquals("don't",WordSuggestions.prefix("please don't"))

@@ -16,7 +16,7 @@ internal class KeyboardBackup(context: Context) {
     private val prefs = Prefs(context)
     private val dir = File(context.filesDir,"clips")
     private val settings = listOf("shortcuts","clips","queue","learnedWords")
-    private val flags = listOf("light","preview","autoCap","sound","suggestions","learnWords","showNumberRow")
+    private val flags = listOf("light","borders","preview","autoCap","sound","suggestions","learnWords","showNumberRow")
     private val limits = mapOf("vibration" to 0..3,"oneHanded" to 0..2,"keyHeight" to 38..64)
     private fun cipher(password: CharArray, salt: ByteArray): (Int,ByteArray)->ByteArray {
         val spec = PBEKeySpec(password,salt,600000,256)
