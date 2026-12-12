@@ -75,6 +75,7 @@ class KeyboardSettingsActivity : Activity() {
         cornerRadius=dp(radius).toFloat()
     }
     private fun label(title:String,size:Int=15,color:Int=C.TEXT)=TextView(this).apply {
+        typeface=everydayFont
         text=title; textSize=size.toFloat();setTextColor(color);gravity=Gravity.CENTER_VERTICAL
     }
     private fun icon(id:String,title:String,action:()->Unit)=Glyph(this,id).apply {
@@ -210,6 +211,8 @@ class KeyboardSettingsActivity : Activity() {
         val line=row(65)
         line.gravity=Gravity.TOP
         val editor=EditText(this).apply {
+            typeface=everydayFont
+            if(android.os.Build.VERSION.SDK_INT>=29)textCursorDrawable=bg(C.ACCENT,1).apply {setSize(dp(2),dp(25))}
             hint="Try typing here"
             importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO
             inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES

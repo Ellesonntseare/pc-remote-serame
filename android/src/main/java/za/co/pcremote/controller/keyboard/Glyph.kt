@@ -8,6 +8,12 @@ import android.view.Gravity
 import android.widget.TextView
 import androidx.core.graphics.PathParser
 
+// Keep the Everyday typeface on OEM builds that replace the default sans family.
+internal val everydayFont:android.graphics.Typeface by lazy {
+    runCatching { android.graphics.Typeface.Builder("/system/fonts/Roboto-Regular.ttf").build() }
+        .getOrNull() ?: android.graphics.Typeface.SANS_SERIF
+}
+
 /** Lucide 0.468.0. Original paths and license in assets/serame-lucide-license.txt. */
 private object Glyphs {
     private val cache = mutableMapOf<String,Path>()
@@ -76,6 +82,7 @@ internal class Glyph(context: Context, icon: String = "", size: Int = 21) : Text
     }
     init {
         gravity=Gravity.CENTER
+        typeface=everydayFont
         setIcon(icon)
         setTextColor(C.FUNCTION)
         isSoundEffectsEnabled=false
@@ -95,7 +102,9 @@ internal class Glyph(context: Context, icon: String = "", size: Int = 21) : Text
         }
         val size = minOf(width.toFloat(),height.toFloat(),resources.displayMetrics.density*glyphSize)
         val saved = canvas.save()
-        canvas.translate((width-size)/2,(height-size)/2)
+        // TextView can scroll its own layout when centering a single line.
+        // The icon belongs to the key face and must stay in view coordinates.
+        canvas.translate(scrollX+(width-size)/2,scrollY+(height-size)/2)
         canvas.scale(size/24f,size/24f)
         pen.color=currentTextColor
         pen.style=if(filled) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE

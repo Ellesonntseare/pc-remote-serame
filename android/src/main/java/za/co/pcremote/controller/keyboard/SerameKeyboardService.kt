@@ -354,6 +354,7 @@ class SerameKeyboardService : InputMethodService() {
         repeat(3) { i ->
             if(i>0)suggestionBar.addView(View(this).apply { setBackgroundColor(C.RULE) },LinearLayout.LayoutParams(dp(1),dp(19)))
             val option = TextView(this).apply {
+                typeface=everydayFont
                 gravity = Gravity.CENTER
                 setSingleLine()
                 ellipsize = TextUtils.TruncateAt.END
@@ -527,8 +528,8 @@ class SerameKeyboardService : InputMethodService() {
             else -> if(style==STYLE_ACCENT && sound==AudioManager.FX_KEYPRESS_RETURN)"corner-down-left" else ""
         }
         val tv = Glyph(this,symbol,23)
-        tv.text = if(label=="space") "Serame" else label
-        tv.setSingleLine()
+        if(symbol.isEmpty())tv.text = if(label=="space") "Serame" else label
+        tv.maxLines=1
         tv.contentDescription = when (label) {
             "⌫" -> "Delete"
             "⇧" -> "Shift"
@@ -752,6 +753,7 @@ class SerameKeyboardService : InputMethodService() {
         }
 
     private fun label(value:String, size:Int=15, color:Int=C.TEXT)=TextView(this).apply {
+        typeface=everydayFont
         text=value
         textSize=size.toFloat()
         gravity=Gravity.CENTER_VERTICAL
@@ -1500,10 +1502,10 @@ class SerameKeyboardService : InputMethodService() {
             tv.contentDescription = tv.text
         }
         shiftKey?.let {
-            it.text = when (shift) {
-                CAPS -> "⇪"
-                ONCE -> "⬆"
-                else -> "⇧"
+            it.contentDescription = when (shift) {
+                CAPS -> "Caps lock"
+                ONCE -> "Shift on"
+                else -> "Shift"
             }
             (it as Glyph).filled=shift!=OFF
             it.background = keyFace(if (shift == CAPS) C.ACCENT else C.SPECIAL,C.KEY_DOWN,true)
