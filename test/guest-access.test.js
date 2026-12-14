@@ -63,3 +63,19 @@ test('ending all confirmed guests is owner-only, validates ids, closes clients a
   for(const guest of [first,second])assert.equal((await f.request('/api/session',{cookie:guest.cookie})).status,401);
   for(const cookie of [owner,anotherOwner,later.cookie])assert.equal((await f.request('/api/session',{cookie})).status,200);
 });
+
+test('SmartPrint project is limited to the paired owner, including API and staff photos',async t=>{
+ const f=await fixture(t)
+ assert.equal((await f.request('/smartprint/')).status,401)
+ const owner=await f.owner(),pending=await f.guest()
+ const list=await f.request('/api/projects',{cookie:owner})
+ assert.ok(list.json.projects.some(p=>p.id==='smartprint'&&p.path==='/smartprint/'))
+ const id=(await f.request('/api/guest/requests',{cookie:owner})).json.requests[0].id
+ await f.request('/api/guest/decide',{method:'POST',body:{id,approve:true},cookie:owner})
+ const guest=getCookie(await f.request('/api/guest/poll',{method:'POST',body:{},cookie:pending}))
+ for(const route of ['/smartprint/','/smartprint/api','/smartprint/staff/photo.jpg']){
+  assert.equal((await f.request(route,{cookie:guest})).status,403)
+ }
+ assert.equal((await f.request('/smartprint/api',{method:'POST',body:{},cookie:owner})).status,403)
+ assert.equal((await f.request('/smartprint/other',{cookie:owner})).status,404)
+})

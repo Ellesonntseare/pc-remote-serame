@@ -660,8 +660,12 @@ function createApp(options={}) {
       if(pathname.startsWith('/alderwick/token/'))return await require('./alderwick-host').relay(req,res,pathname);
       const token=auth(req);
       if(!token)return respond(res,401,{error:'Pair your phone first'});
+      if(pathname==='/smartprint'||pathname.startsWith('/smartprint/')){
+        if(!mainAdmin(token))return respond(res,403,{error:'Only the Hub owner can open SmartPrint.'});
+        return await require('./smartprint-host').serve(req,res,pathname,(viaTunnel?'https://':'http://')+req.headers.host);
+      }
       if(pathname==='/alderwick/')return await require('./alderwick-host').page(req,res,sessions.get(token),(viaTunnel?'https://':'http://')+req.headers.host);
-      if(await socials.handle(req,res,{pathname,session:sessions.get(token),scope:workspaceScope(token),origin:(viaTunnel?'https://':'http://')+req.headers.host,respond}))return;
+      if(await socials.handle(req,res,{pathname,smartPrintOwner:mainAdmin(token),session:sessions.get(token),scope:workspaceScope(token),origin:(viaTunnel?'https://':'http://')+req.headers.host,respond}))return;
       if(pathname==='/api/local-route-key'&&req.method==='GET'){
         if(!requiresHeader(req)||sessions.get(token)?.role!=='owner')return respond(res,403,{error:'Owner access is required to choose a faster connection.'});
         const localOrigins=allowLan?Object.values(os.networkInterfaces()).flat().filter(entry=>entry?.family==='IPv4'&&!entry.internal&&privateIP(entry.address)).slice(0,12).map(entry=>'http://'+entry.address+':'+req.socket.localPort):[];
