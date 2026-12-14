@@ -148,6 +148,17 @@ class SerameKeyboardService : InputMethodService() {
     private lateinit var body: LinearLayout
     private lateinit var suggestionBar: LinearLayout
     private var words=WordSuggestions()
+    private var loadedDictionary = ""
+    private data class LetterLayout(
+        val field: Int, val action: Int, val password: Boolean, val numbers: Boolean,
+        val height: Int, val light: Boolean, val borders: Boolean, val width: Int
+    )
+    private var letterLayout: LetterLayout? = null
+
+    private fun saveDictionary() {
+        loadedDictionary = words.saved()
+        prefs.learnedWords = loadedDictionary
+    }
     private var typedWord=""
     private lateinit var bubbleView: TextView
 
@@ -255,7 +266,8 @@ class SerameKeyboardService : InputMethodService() {
         bubbleView.visibility = View.INVISIBLE
         outer.addView(bubbleView, FrameLayout.LayoutParams(dp(48), dp(52)))
 
-        render()
+        // onStartInputView chooses the actual editor layout before the first draw.
+        letterLayout = null
         outer.post { fitNavigationSpace() }
         return outer
     }
@@ -301,7 +313,11 @@ class SerameKeyboardService : InputMethodService() {
         toolsOpen = false
         selecting = false
         lastShiftTap = 0L
-        words=WordSuggestions(prefs.learnedWords)
+        val saved = prefs.learnedWords
+        if (saved != loadedDictionary) {
+            words = WordSuggestions(saved)
+            loadedDictionary = saved
+        }
         typedWord=""
         val t = info?.inputType ?: 0
         val cls = t and InputType.TYPE_MASK_CLASS
@@ -463,14 +479,14 @@ class SerameKeyboardService : InputMethodService() {
             if (!connection.deleteSurroundingText(prefix.length, tail.length)) return
             connection.commitText(word+" ",1)
         } finally { connection.endBatchEdit() }
-        if(prefs.learnWords){words.learn(word);prefs.learnedWords=words.saved()}
+        if(prefs.learnWords){words.learn(word);saveDictionary()}
         typedWord="";autoCapitalize();updateSuggestions()
     }
 
     private fun learnTypedWord(before: String?) {
         if(suggestionsAllowed()&&prefs.learnWords&&typedWord.isNotEmpty()) {
             val actual=WordSuggestions.prefix(before.orEmpty())
-            if(actual==typedWord){words.learn(actual);prefs.learnedWords=words.saved()}
+            if(actual==typedWord){words.learn(actual);saveDictionary()}
         }
         typedWord=""
     }
@@ -770,9 +786,19 @@ class SerameKeyboardService : InputMethodService() {
     private fun render() {
         if (!::outer.isInitialized) return
         cancelPresses()
-        shownShift = -1
         applyOneHanded()
         buildTopBar()
+        val nextLayout = if (page == PAGE_LETTERS && !toolsOpen)
+            LetterLayout(fieldMode, enterAction(), isPassword, prefs.showNumberRow,
+                prefs.keyHeight, prefs.light, prefs.borders, resources.displayMetrics.widthPixels)
+        else null
+        if (nextLayout != null && nextLayout == letterLayout && letterKeys.isNotEmpty()) {
+            refreshLetters()
+            updateSuggestions()
+            return
+        }
+        letterLayout = nextLayout
+        shownShift = -1
         body.removeAllViews()
         body.setPadding(0,0,0,0)
         letterKeys.clear()
@@ -796,7 +822,9 @@ class SerameKeyboardService : InputMethodService() {
         val w = if (mode == 0) ViewGroup.LayoutParams.MATCH_PARENT
         else (resources.displayMetrics.widthPixels * 0.82f).toInt()
         val g = if (mode == 2) Gravity.END else Gravity.START
-        root.layoutParams = FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT, g)
+        val old = root.layoutParams as? FrameLayout.LayoutParams
+        if (old?.width != w || old.gravity != g)
+            root.layoutParams = FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT, g)
     }
 
     private fun letters() {

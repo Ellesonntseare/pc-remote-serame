@@ -547,6 +547,9 @@ const live={sent:'',paused:false,generation:0,timer:null,keys:[]};
 const graphemeSegmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
 function textElements(value){return graphemeSegmenter?Array.from(graphemeSegmenter.segment(value),x=>x.segment):Array.from(value)}
 function liveEdit(before,after){
+  // Appending ordinary ASCII cannot change the previous grapheme boundary.
+  if(after.startsWith(before)&&/^[ -~]+$/.test(after.slice(before.length))&&
+     (!before||/[ -~]$/.test(before)))return {remove:0,text:after.slice(before.length)};
   const old=textElements(before),next=textElements(after);let common=0;
   while(common<old.length&&common<next.length&&old[common]===next[common])common++;
   return {remove:old.length-common,text:next.slice(common).join('')};
@@ -572,13 +575,13 @@ function rsPauseLive(message){
   const draft=live.keys.filter(job=>job.reset||job.key===13).map(job=>job.value+'\n').join('');
   if(draft)$('typeText').value=draft+$('typeText').value;
   for(const job of live.keys)job.resolve(false);live.keys=[];
-  clearTimeout(live.timer);live.timer=null;live.paused=true;live.generation++;
+  clearTimeout(live.timer);live.timer=null;live.queuedAt=null;live.paused=true;live.generation++;
   rsTypeStatus(message,'error');
 }
 function rsResetTypingContext(focus=true){
   window.dispatchEvent?.(new Event('pcr:typing-reset'));
   for(const job of live.keys)job.resolve(false);live.keys=[];
-  clearTimeout(live.timer);live.timer=null;live.generation++;live.sent='';live.paused=false;
+  clearTimeout(live.timer);live.timer=null;live.queuedAt=null;live.generation++;live.sent='';live.paused=false;
   $('typeText').value='';composing=false;
   rsTypeStatus('Live typing ready. Changes go to the selected PC field.');
   if(focus)rsFocusTyping();
@@ -598,12 +601,14 @@ function rsTypingMode(){
   rsUpdateTypingUI();
 }
 function rsScheduleLive(){
+  if(liveTyping&&!live.paused&&!composing&&rs.on&&rs.m&&live.queuedAt==null&&
+     (live.keys.length||$('typeText').value!==live.sent))live.queuedAt=Date.now();
   // Keep the first deadline even during a burst of edits or held Backspace.
   if(live.timer!==null)return;
   if(!liveTyping||live.paused||composing||!rs.on||!rs.m||typeBusy||qb||qq.length||mouseDrag||g?.dr)return;
   if(!live.keys.length&&$('typeText').value===live.sent)return;
   rsTypeStatus('Typing…','pending');
-  live.timer=setTimeout(rsDrainLive,16);
+  live.timer=setTimeout(rsDrainLive,live.keys.length?0:8);
 }
 async function typingRequest(commands){
   if(window.PCRHoldControl&&!window.PCRHoldControl.can('pc'))throw Error('Hold to control before sending input.');
@@ -620,14 +625,21 @@ async function rsDrainLive(){
   // A raw key is an event-order barrier: synchronize its captured text first,
   // apply the key, and only then deliver text entered after that key event.
   const job=live.keys[0],value=job?job.value:$('typeText').value;
-  if(!job&&value===live.sent)return;
+  if(!job&&value===live.sent){live.queuedAt=null;return;}
+  const queuedAt=live.queuedAt??Date.now();
+  live.queuedAt=null;
   const generation=live.generation;typeBusy=true;
   try{
     const commands=[];
     if(value!==live.sent)commands.push(encodeInputCommand('edit',JSON.stringify(liveEdit(live.sent,value))));
     if(job)commands.push(job.command||'key '+job.key);
+    const sentAt=Date.now();
     await typingRequest(commands);
     if(generation!==live.generation)return;
+    if(typeof window!=='undefined'&&window.hubTimingUntil>Date.now()){
+      try{window.PCRAndroid?.postMessage(JSON.stringify({type:'typing-timing',
+        queue:sentAt-queuedAt,ack:Date.now()-sentAt,stream:!!window.PCRInputTransport?.isOpen}));}catch{}
+    }
     live.sent=job&&(job.reset||job.key===13)?'':value;
     if(job){live.keys.shift();job.resolve(true);}
     rsTypeStatus('Live typing connected.');

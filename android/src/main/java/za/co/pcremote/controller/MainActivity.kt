@@ -88,6 +88,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var pendingShortcut=""
     private var pendingSyncFolder:JSONObject?=null
     private var keyboardGeneration=0
+    private var measureTypingUntil = 0L
     private var phoneKeyboardRequested=false
     private var phoneKeyboardVisible=false
     private var homeMiniReady=false
@@ -389,6 +390,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     "folder-sync-control" -> {val command=value.optString("command");if(command in listOf("pause","resume","remove","run"))FolderSync.control(this,value.optString("id"),command);folderSyncEvent()}
                     "haptic" -> { val now=SystemClock.elapsedRealtime();if(now-lastHaptic>=35){lastHaptic=now;web.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)} }
                     "volume-keys" -> { volumeControlEnabled=value.optBoolean("enabled",false) }
+                    "typing-timing" -> if (SystemClock.elapsedRealtime() < measureTypingUntil) {
+                        val queue = value.optInt("queue",-1)
+                        val ack = value.optInt("ack",-1)
+                        if (queue in 0..60000 && ack in 0..20000)
+                            android.util.Log.i("HubTiming","queueMs=$queue ackMs=$ack stream=" + value.optBoolean("stream"))
+                    }
                     "keyboard" -> showPhoneKeyboard()
                     "keyboard-hide" -> hidePhoneKeyboard()
                     "minimise" -> minimisePc(value.optInt("width",16),value.optInt("height",9))
@@ -658,22 +665,27 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         phoneKeyboardRequested=true
         applySystemBars()
         web.requestFocus()
-        var attempts=0
+        var requested = false
+        var refreshed = false
         fun show(){
+            if (phoneKeyboardVisible) return
             if(generation!=keyboardGeneration||isFinishing||isDestroyed||isInPictureInPictureMode||!isAllowed(web.url?:""))return
             web.evaluateJavascript("!!(['typeText','secondScreenText'].includes(document.activeElement?.id)&&!document.activeElement.readOnly)"){focused->
                 if(focused!="true"||generation!=keyboardGeneration||!web.hasWindowFocus())return@evaluateJavascript
                 if(Build.VERSION.SDK_INT>=30&&web.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime())==true)return@evaluateJavascript
                 val manager=getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-                // DOM focus and WebView's editor connection update on separate
-                // frames after the Windows field reply. Refresh that connection
-                // before asking Android to show the IME.
-                if(attempts++<2)manager.restartInput(web)
+                // A normal WebView focus already creates an input connection.
+                // Only refresh after a failed show, never during a successful animation.
+                if (requested && !refreshed) {
+                    refreshed = true
+                    manager.restartInput(web)
+                }
+                requested = true
                 manager.showSoftInput(web,InputMethodManager.SHOW_IMPLICIT)
                 if(Build.VERSION.SDK_INT>=30)window.insetsController?.show(android.view.WindowInsets.Type.ime())
             }
         }
-        for(delay in longArrayOf(0,80,220,450,800,1400))web.postDelayed({show()},delay)
+        for(delay in longArrayOf(0,350,800,1400))web.postDelayed({show()},delay)
     }
 
     private fun miniParams(width:Int,height:Int,auto:Boolean):android.app.PictureInPictureParams{
@@ -884,11 +896,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         getSharedPreferences("pc_remote_android",MODE_PRIVATE).edit().putString("clip_"+clipboardHash(selectedOrigin.orEmpty()),clipboardHash(text)).apply()
     }
     private fun shortcutIntent(value:Intent?){
+        if (value?.getBooleanExtra("measure_typing",false)==true) {
+            measureTypingUntil = SystemClock.elapsedRealtime() + 600000L
+            value.removeExtra("measure_typing")
+        }
         val action=value?.getStringExtra("quick_action").orEmpty();if(action !in listOf("screen","files","keyboard","audio"))return
         pendingShortcut=action
         if(isAllowed(web.url?:""))deliverShortcut()else getSharedPreferences("pc_remote_android",MODE_PRIVATE).getString("lastOrigin",null)?.let{if(TrustedOrigin.normalize(it)!=null)connectTo(it)}
     }
-    private fun deliverShortcut(){if(pendingShortcut.isEmpty()||!isAllowed(web.url?:""))return;val value=JSONObject().put("action",pendingShortcut);pendingShortcut="";web.evaluateJavascript("window.PCRPendingShortcut=$value;window.dispatchEvent(new Event('pcr:shortcut'))",null)}
+    private fun deliverShortcut(){if(pendingShortcut.isEmpty()||!isAllowed(web.url?:""))return;val value=JSONObject().put("action",pendingShortcut);pendingShortcut="";val remaining=(measureTypingUntil-SystemClock.elapsedRealtime()).coerceAtLeast(0L);web.evaluateJavascript("window.hubTimingUntil=Date.now()+$remaining;window.PCRPendingShortcut=$value;window.dispatchEvent(new Event('pcr:shortcut'))",null)}
     private fun folderSyncEvent(){if(!isAllowed(web.url?:""))return;val value=FolderSync.snapshot(this);web.evaluateJavascript("window.dispatchEvent(new CustomEvent('pcr:folder-sync',{detail:$value}))",null)}
     private fun finishSyncFolder(resultCode:Int,data:Intent?){
         val config=pendingSyncFolder;pendingSyncFolder=null;val uri=data?.data;val origin=selectedOrigin;if(resultCode!=RESULT_OK||uri==null||origin==null||config==null||!isAllowed(web.url?:""))return

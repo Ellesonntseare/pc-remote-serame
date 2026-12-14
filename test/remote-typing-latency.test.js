@@ -30,3 +30,15 @@ test('remote Backspace stays ordered and the pending timer cannot send during co
   assert.deepEqual([...f.requests[0].cmds],['key 8']);
   f.requests[0].resolve();await pending;assert.equal(f.live.keys.length,0);
 });
+
+test('timing measures scheduling and Windows acknowledgement without including text',async()=>{
+  const f=fixture(),samples=[];let now=1000;
+  f.ctx.Date={now:()=>now};
+  f.ctx.window={hubTimingUntil:2000,PCRInputTransport:{isOpen:true},PCRAndroid:{postMessage:v=>samples.push(JSON.parse(v))}};
+  f.input.value='private';f.ctx.rsScheduleLive();
+  assert.equal(f.timers.get(f.live.timer).ms,8);
+  now+=8;const pending=f.fire();now+=37;f.requests[0].resolve();await pending;
+  assert.deepEqual(samples,[{type:'typing-timing',queue:8,ack:37,stream:true}]);
+  now=2100;f.input.value='private2';f.ctx.rsScheduleLive();const next=f.fire();
+  f.requests[1].resolve();await next;assert.equal(samples.length,1);
+});
