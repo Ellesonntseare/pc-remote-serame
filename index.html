@@ -584,18 +584,19 @@ function rsNewField(){
 function rsTypingMode(){
   if(typeBusy||qb||rsTypingDirty()) {rsTypeStatus('Wait for typing to finish before changing mode.','pending');return;}
   liveTyping=!liveTyping;ls('pcr_live_typing',String(liveTyping));
-  live.generation++;clearTimeout(live.timer);
+  live.generation++;clearTimeout(live.timer);live.timer=null;
   // A manual draft becomes live only after the user deliberately starts a field.
   if(liveTyping){live.sent='';live.paused=!!$('typeText').value;rsTypeStatus(live.paused?'Select the PC field, then tap New field to start live typing.':'Live typing ready.');}
   else rsTypeStatus('Compose here and tap Paste into PC. Sending replaces the PC clipboard.');
   rsUpdateTypingUI();
 }
 function rsScheduleLive(){
-  clearTimeout(live.timer);live.timer=null;
+  // Keep the first deadline even during a burst of edits or held Backspace.
+  if(live.timer!==null)return;
   if(!liveTyping||live.paused||composing||!rs.on||!rs.m||typeBusy||qb||qq.length||mouseDrag||g?.dr)return;
   if(!live.keys.length&&$('typeText').value===live.sent)return;
   rsTypeStatus('Typing…','pending');
-  live.timer=setTimeout(rsDrainLive,40);
+  live.timer=setTimeout(rsDrainLive,16);
 }
 async function typingRequest(commands){
   if(window.PCRHoldControl&&!window.PCRHoldControl.can('pc'))throw Error('Hold to control before sending input.');
