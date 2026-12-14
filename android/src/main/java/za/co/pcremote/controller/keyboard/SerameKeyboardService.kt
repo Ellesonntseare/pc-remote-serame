@@ -101,6 +101,7 @@ class SerameKeyboardService : InputMethodService() {
         val editor = currentInputEditorInfo ?: return false
         if(!isInputViewShown||editor.packageName==packageName||PasswordInput.isPassword(editor.inputType))return false
         val connection=currentInputConnection?:return false
+        cancelSuggestions()
         if(command.action=="insert")return connection.commitText(command.text,1)
         if(command.key=="Enter"&&sendDefaultEditorAction(true))return true
         val context=za.co.pcremote.controller.PhoneKeys.context(command)
@@ -128,6 +129,7 @@ class SerameKeyboardService : InputMethodService() {
     private var scanMessage = ""
     private val queue get() = prefs.queue
     private val candidates = mutableListOf<TextView>()
+    private var editorWord: EditorWord? = null
     private var candidatePrefix: String? = null
     private val suggestionWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val suggestionReads = SuggestionReads()
@@ -349,14 +351,20 @@ class SerameKeyboardService : InputMethodService() {
     }
 
     private fun cancelSuggestions() {
+        editorWord = null
         suggestionReads.invalidate()
         handler.removeCallbacks(refreshCandidates)
     }
 
+    private fun needsWordContext(): Boolean =
+        !isPassword && fieldMode == MODE_TEXT && !DeviceCompanion.typingToPC &&
+            page == PAGE_LETTERS && !toolsOpen &&
+            (suggestionsAllowed() || (typedWord.isNotEmpty() && prefs.shortcuts.isNotBlank()))
+
     private fun updateSuggestions() {
         cancelSuggestions()
-        if (page == PAGE_LETTERS && !toolsOpen && suggestionsAllowed()) {
-            handler.postDelayed(refreshCandidates, 70)
+        if (needsWordContext()) {
+            handler.postDelayed(refreshCandidates, 35)
         }
     }
 
@@ -384,23 +392,38 @@ class SerameKeyboardService : InputMethodService() {
     }
 
     private fun populateSuggestions() {
-        if (!isInputViewShown || !suggestionsAllowed() || page != PAGE_LETTERS || toolsOpen) return
+        if (!isInputViewShown || !needsWordContext()) return
         val ic = currentInputConnection ?: return
-        if (cursorStart != cursorEnd) return displaySuggestions(null)
+        if (cursorStart != cursorEnd) {
+            if (suggestionsAllowed()) displaySuggestions(null)
+            return
+        }
         // A slow editor can block an InputConnection read for seconds.
         // Keep one read in flight and coalesce intervening changes.
         if (!suggestionReads.begin()) return
         suggestionWorker.execute {
-            val prefix = try {
-                ic.getTextBeforeCursor(48, 0)?.let { WordSuggestions.prefix(it.toString()) }
+            // Never wait for an editor from a key or candidate click. A WebView
+            // can share our main looper and need that very thread to reply.
+            val snapshot = try {
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    ic.getSurroundingText(48, 48, 0)?.let {
+                        EditorWord.from(it.text.toString(), it.selectionStart, it.selectionEnd)
+                    }
+                } else {
+                    val before = ic.getTextBeforeCursor(48, 0)?.toString()
+                    val after = ic.getTextAfterCursor(48, 0)?.toString()
+                    if (before == null || after == null) null
+                    else EditorWord.from(before + after, before.length, before.length)
+                }
             } catch (_: RuntimeException) { null }
             readResults.post {
                 when (suggestionReads.finish()) {
                     SuggestionReads.Result.RETRY -> populateSuggestions()
                     SuggestionReads.Result.IGNORE -> Unit
                     SuggestionReads.Result.DISPLAY -> if (ic === currentInputConnection &&
-                        isInputViewShown && page == PAGE_LETTERS && !toolsOpen && suggestionsAllowed()) {
-                        displaySuggestions(prefix)
+                        isInputViewShown && needsWordContext()) {
+                        editorWord = snapshot
+                        if (suggestionsAllowed()) displaySuggestions(snapshot?.prefix)
                     }
                 }
             }
@@ -431,13 +454,13 @@ class SerameKeyboardService : InputMethodService() {
     private fun insertSuggestion(word:String) {
         val prefix = candidatePrefix ?: return
         val connection = currentInputConnection ?: return
-        if(word.isBlank() || !suggestionsAllowed() || !connection.getSelectedText(0).isNullOrEmpty())return
-        val actual=WordSuggestions.prefix(connection.getTextBeforeCursor(48,0)?.toString().orEmpty())
-        if(actual!=prefix){updateSuggestions();return}
-        val tail=connection.getTextAfterCursor(48,0)?.toString().orEmpty().takeWhile { it.isLetter() || it.code==39 || it=='’' }
+        val snapshot = editorWord ?: return
+        if (word.isBlank() || !suggestionsAllowed() || cursorStart != cursorEnd ||
+            snapshot.prefix != prefix || prefix.isEmpty()) return
+        val tail = snapshot.tail
         connection.beginBatchEdit()
         try {
-            if((prefix.isNotEmpty()||tail.isNotEmpty())&&!connection.deleteSurroundingText(prefix.length,tail.length))return
+            if (!connection.deleteSurroundingText(prefix.length, tail.length)) return
             connection.commitText(word+" ",1)
         } finally { connection.endBatchEdit() }
         if(prefs.learnWords){words.learn(word);prefs.learnedWords=words.saved()}
@@ -1434,7 +1457,8 @@ class SerameKeyboardService : InputMethodService() {
         val out = if (shift != OFF) c.uppercaseChar() else c
         if(ctrl||alt){val codes=mutableListOf<Int>();if(ctrl)codes.add(17);if(alt)codes.add(18);codes.add(c.uppercaseChar().code);DeviceCompanion.shortcut(*codes.toIntArray());ctrl=false;alt=false;buildCompanionBar()}
         else if(DeviceCompanion.typingToPC)DeviceCompanion.type(out.toString())else currentInputConnection?.commitText(out.toString(), 1)
-        typedWord=if(suggestionsAllowed())(typedWord+out).takeLast(40) else ""
+        typedWord = if (!isPassword && fieldMode == MODE_TEXT && !DeviceCompanion.typingToPC)
+            (typedWord + out).takeLast(40) else ""
         if (shift == ONCE) {
             shift = OFF
             refreshLetters()
@@ -1477,7 +1501,8 @@ class SerameKeyboardService : InputMethodService() {
     }
 
     private fun pressEnter() {
-        learnTypedWord(wordContext(learningOnly = true))
+        learnTypedWord(wordContext())
+        cancelSuggestions()
         if(DeviceCompanion.typingToPC){DeviceCompanion.key(13);return}
         val action = enterAction()
         if (action in actionSet) {
@@ -1490,11 +1515,11 @@ class SerameKeyboardService : InputMethodService() {
 
     // ---------- Text shortcuts ----------
 
-    private fun wordContext(learningOnly: Boolean = false): String? {
-        if (isPassword || fieldMode != MODE_TEXT || DeviceCompanion.typingToPC) return null
-        val learning = typedWord.isNotEmpty() && suggestionsAllowed() && prefs.learnWords
-        if (!learning && (learningOnly || prefs.shortcuts.isBlank())) return null
-        return currentInputConnection?.getTextBeforeCursor(48, 0)?.toString()
+    private fun wordContext(): String? {
+        if (isPassword || fieldMode != MODE_TEXT || DeviceCompanion.typingToPC ||
+            cursorStart != cursorEnd) return null
+        // An unconfirmed shortcut must never hold up a separator or delete unrelated text.
+        return editorWord?.before
     }
 
     private fun expandShortcut(separator: String, before: String): Boolean {
@@ -1514,9 +1539,10 @@ class SerameKeyboardService : InputMethodService() {
         if (expansion == null) return false
 
         ic.beginBatchEdit()
-        ic.deleteSurroundingText(word.length, 0)
-        ic.commitText((if(word.first().isUpperCase()) expansion.replaceFirstChar(Char::uppercase) else expansion) + separator, 1)
-        ic.endBatchEdit()
+        try {
+            if (!ic.deleteSurroundingText(word.length, 0)) return false
+            ic.commitText((if(word.first().isUpperCase()) expansion.replaceFirstChar(Char::uppercase) else expansion) + separator, 1)
+        } finally { ic.endBatchEdit() }
         return true
     }
 
