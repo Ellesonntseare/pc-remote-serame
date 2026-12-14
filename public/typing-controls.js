@@ -11,10 +11,17 @@
   const permitted=()=> (!window.PCRCanAccess||window.PCRCanAccess('control'))&&(!window.PCRHoldControl||window.PCRHoldControl.can('pc'));
   const connected=()=>rs.on&&!!rs.m&&!screen.classList.contains('hide');
   const open=()=>!panel.classList.contains('hide')&&!input.readOnly;
-  function updateState(){const active=open()&&connected()&&permitted()&&!live.paused;badge.dataset.state=checking?'waiting':active?'active':'paused';badge.textContent=checking?'Checking field':active?'Typing on PC':'';badge.hidden=!checking&&!active;}
-  function focusKeyboard(){if(!open())return;input.focus({preventScroll:true});window.PCRDeviceInput?.focusKeyboard?.(input);updateState();}
+  function updateState(){
+   const active=open()&&connected()&&permitted()&&!live.paused;
+   const state=checking?'waiting':active?'active':'paused';
+   if(badge.dataset.state===state)return;
+   badge.dataset.state=state;
+   badge.textContent=checking?'Checking field':active?'Typing on PC':'';
+   badge.hidden=!checking&&!active;
+  }
+  function focusKeyboard(){if(!open())return;if(document.activeElement!==input)input.focus({preventScroll:true});window.PCRDeviceInput?.focusKeyboard?.(input);updateState();}
   function coordinates(point){const box=window.PCRScreenTools?.imageBox?.()||window.box?.();if(!box||![box.x,box.y,box.w,box.h].every(Number.isFinite)||box.w<=0||box.h<=0||point.x<box.x||point.x>box.x+box.w||point.y<box.y||point.y>box.y+box.h)return null;return{x:Math.round((point.x-box.x)/box.w*(rs.m.w-1)),y:Math.round((point.y-box.y)/box.h*(rs.m.h-1))};}
-  function cancelTap(){clearTimeout(pointerCheck);pointerCheck=null;serial++;checking=false;updateState();}
+  function cancelTap(){clearTimeout(pointerCheck);pointerCheck=null;serial++;if(checking){checking=false;updateState();}}
   function saveDraft(text){if(text&&text!==live.sent)window.PCRAccountWorkspace?.set('drafts.compose',text);}
   function beginTyping(result,position,resuming){
    if(!resuming){saveDraft(input.value);rsResetTypingContext(false);}
@@ -34,7 +41,9 @@
    }
    window.PCRPointerSafety?.release?.();
    if(!alreadyClicked&&position){dispatchingTap=true;try{qc('abs '+position.x+' '+position.y);qc('click l');}finally{dispatchingTap=false;}}
-   await new Promise(resolve=>setTimeout(resolve,120));
+   // The ordered socket delivers the preceding click before the focus query.
+   // Windows already waits for the target to handle that click. Keep the HTTP fallback.
+   if(!window.PCRInputTransport?.isOpen)await new Promise(resolve=>setTimeout(resolve,120));
    const deadline=performance.now()+4500;
    while(current===serial&&connected()&&!document.hidden&&(qb||qq.length)&&performance.now()<deadline)await new Promise(resolve=>setTimeout(resolve,16));
    if(current!==serial||!connected()||document.hidden)return false;

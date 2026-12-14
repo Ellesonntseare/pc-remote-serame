@@ -17,7 +17,7 @@ function keyboard(){
     return nodes.get(id);
   }
   const context=vm.createContext({
-    $:node,rs:{on:1,m:{w:1920,h:1080}},ls:()=>null,qb:0,qq:[],mouseDrag:false,g:null,flush(){},TextEncoder,Intl,AbortController,
+    $:node,rs:{on:1,m:{w:1920,h:1080}},ls:()=>null,qb:0,qq:[],mouseDrag:false,g:null,flush(){},TextEncoder,Intl,AbortController,queueMicrotask,
     btoa:value=>Buffer.from(value,'binary').toString('base64'),navigator:{},window:{},document:{addEventListener(){}},
     setTimeout(fn,ms){const timer=setTimeout(()=>{timers.delete(timer);fn();},ms);timers.add(timer);return timer;},
     clearTimeout(timer){timers.delete(timer);clearTimeout(timer);},
@@ -131,7 +131,12 @@ test('dismissed keyboard stays locked through delayed Enter acknowledgements and
 test('hardware Enter and Backspace never focus the hidden phone textarea',async t=>{
   const k=keyboard();t.after(()=>k.dispose());
   k.input('hello');await k.run('rsTypeKey(8)');assert.equal(k.node('typeText').value,'hell');
-  const enter=k.run('rsTypeKey(13)');await until(()=>k.requests.length===1);k.requests[0].resolve();await enter;
+  // The edit is already dispatched by the first microtask. Enter must wait for it.
+  await until(()=>k.requests.length===1);
+  assert.deepEqual(edit(k.requests[0]),{remove:0,text:'hell'});
+  const enter=k.run('rsTypeKey(13)');assert.equal(k.requests.length,1);
+  k.requests[0].resolve();await until(()=>k.requests.length===2);
+  assert.deepEqual(k.requests[1].cmds,['key 13']);k.requests[1].resolve();await enter;
   assert.equal(k.node('typeText').focusCount,0);
 });
 

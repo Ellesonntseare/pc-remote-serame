@@ -139,8 +139,8 @@
     if(navigation?.width&&navigation.height){if(navigation.width>navigation.height&&navigation.top>rect.top+rect.height/2)area.bottom=Math.min(area.bottom,navigation.top-rect.top-8);else if(navigation.height>navigation.width){if(navigation.left>rect.left+rect.width/2)area.right=Math.min(area.right,navigation.left-rect.left-8);else area.left=Math.max(area.left,navigation.right-rect.left+8);}}
     return{...area,right:area.right-rail.offsetWidth,bottom:area.bottom-rail.offsetHeight};
    }
-   function place(x,y){const b=bounds();if(!remote.clientWidth||!remote.clientHeight)return;const left=Math.max(b.left,Math.min(Math.max(b.left,b.right),x)),top=Math.max(b.top,Math.min(Math.max(b.top,b.bottom),y));rail.style.left=left+'px';rail.style.top=top+'px';rail.style.right='auto';rail.style.bottom='auto';}
-   function restore(){if(!remote.clientWidth||!remote.clientHeight)return;const b=bounds();place(position?b.left+position.x*Math.max(0,b.right-b.left):b.right,position?b.top+position.y*Math.max(0,b.bottom-b.top):b.top);}
+   function place(x,y,b=bounds()){if(!remote.clientWidth||!remote.clientHeight)return;const left=Math.max(b.left,Math.min(Math.max(b.left,b.right),x)),top=Math.max(b.top,Math.min(Math.max(b.top,b.bottom),y));rail.style.left=left+'px';rail.style.top=top+'px';rail.style.right='auto';rail.style.bottom='auto';}
+   function restore(){if(!remote.clientWidth||!remote.clientHeight)return;const b=bounds();place(position?b.left+position.x*Math.max(0,b.right-b.left):b.right,position?b.top+position.y*Math.max(0,b.bottom-b.top):b.top,b);}
    function remember(){const b=bounds();position={x:(rail.offsetLeft-b.left)/Math.max(1,b.right-b.left),y:(rail.offsetTop-b.top)/Math.max(1,b.bottom-b.top)};try{localStorage.setItem('elleson_remote_rail_v1',JSON.stringify(position));}catch{}}
    function expand(open){choices.hidden=!open;current.setAttribute('aria-expanded',String(open));if(remote.clientWidth)place(rail.offsetLeft,rail.offsetTop);}
    function select(key){mode=key;rail.dataset.mode=key;current.innerHTML=icon(modes[key][1]);current.setAttribute('aria-label',modes[key][0]+' mode. Change mode or drag to move.');current.title=modes[key][0]+' · Tap to change, drag to move';for(const button of choices.children)button.hidden=button.dataset.ecRail===key;if(key==='mouse')setSnap(2);}
@@ -154,9 +154,23 @@
    current.onkeydown=event=>{const directions={ArrowLeft:[-12,0],ArrowRight:[12,0],ArrowUp:[0,-12],ArrowDown:[0,12]};if(directions[event.key]){event.preventDefault();event.stopPropagation();const [x,y]=directions[event.key];place(rail.offsetLeft+x,rail.offsetTop+y);remember();}else if(event.key==='Enter'||event.key===' ')ignoreClick=false;};
    rail.addEventListener('keydown',event=>{if(event.key==='Escape'&&!choices.hidden){event.preventDefault();event.stopPropagation();expand(false);current.focus();}});
    document.addEventListener('pointerdown',event=>{if(!rail.contains(event.target))expand(false);},{passive:true});
-   new MutationObserver(()=>{if(remote.classList.contains('typing')){movementMode(false);select('keyboard');}else if(mode==='keyboard')select('mouse');placeMouseActions();}).observe(remote,{attributes:true,attributeFilter:['class']});
+   let keyboardOpen=remote.classList.contains('typing');
+   new MutationObserver(()=>{
+    const show=remote.classList.contains('typing');
+    if(show===keyboardOpen)return;
+    keyboardOpen=show;
+    if(show){movementMode(false);select('keyboard');}else if(mode==='keyboard')select('mouse');
+    placeMouseActions();
+   }).observe(remote,{attributes:true,attributeFilter:['class']});
    window.addEventListener('pcr:page',event=>{expand(false);if(event.detail?.id==='rs'){select(remote.classList.contains('typing')?'keyboard':'mouse');requestAnimationFrame(restore);}});
-   window.addEventListener('resize',restore);window.visualViewport?.addEventListener('resize',restore);window.visualViewport?.addEventListener('scroll',restore);select('mouse');requestAnimationFrame(restore);
+   let railFrame=0;
+   function scheduleRail(){
+    if(!railFrame)railFrame=requestAnimationFrame(()=>{railFrame=0;if(!railDrag)restore();});
+   }
+   window.addEventListener('resize',scheduleRail);
+   window.visualViewport?.addEventListener('resize',scheduleRail);
+   window.visualViewport?.addEventListener('scroll',scheduleRail);
+   select('mouse');scheduleRail();
    function setSnap(value){snap=Math.max(0,Math.min(2,value));dock.dataset.snap=String(snap);handle.setAttribute('aria-expanded',String(snap===2));handle.setAttribute('aria-label',snap===2?'Collapse remote controls':'Expand remote controls');dock.style.removeProperty('--ec-drag');remote.dataset.ecShelf=String(snap);}
    handle.onclick=()=>{if(!handle.wasDragged)setSnap((snap+1)%3);handle.wasDragged=false;};
    handle.title='Drag to resize the trackpad; click to expand or collapse';

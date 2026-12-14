@@ -62,3 +62,12 @@ test('returning to the same PC field resumes the existing text without another c
 test('a different PC field receives its own fresh typing context instead of editing the old text',async t=>{
   const f=fixture(t),field={editable:true,fieldId:'a'.repeat(32),fieldBounds:{x:0,y:0,width:1920,height:1080}};let tap=f.window.PCRTypingControls.tap({x:100,y:75});await new Promise(r=>setTimeout(r,140));f.requests[0].resolve(field);await tap;f.input.value='Old field';f.window.live.sent=f.input.value;f.window.rsTypeClose();tap=f.window.PCRTypingControls.tap({x:140,y:75});const next={...field,fieldId:'b'.repeat(32)};f.requests[1].resolve(next);await new Promise(r=>setTimeout(r,140));f.requests[2].resolve(next);await tap;assert.equal(f.input.value,'');assert.equal(f.window.live.sent,'');assert.equal(f.clicks.length,4);assert.equal(f.window.live.paused,false);
 });
+
+test('an ordered stream checks focus immediately after the click without opening early',async t=>{
+  const f=fixture(t);f.window.PCRInputTransport={isOpen:true};
+  const tap=f.window.PCRTypingControls.tap({x:100,y:75});
+  assert.deepEqual(f.clicks,['abs 864 593','click l']);
+  assert.equal(f.requests.length,1);assert.equal(f.input.readOnly,true);
+  f.requests[0].resolve({editable:true});await tap;
+  assert.equal(f.input.readOnly,false);
+});

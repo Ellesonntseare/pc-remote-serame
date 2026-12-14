@@ -543,7 +543,7 @@ let composing=false;
 let typingPanelOpen=false;
 function rsFocusTyping(){if(typingPanelOpen)$('typeText').focus({preventScroll:true});}
 let liveTyping=ls('pcr_live_typing')!=='false';
-const live={sent:'',paused:false,generation:0,timer:null,keys:[]};
+const live={sent:'',paused:false,generation:0,scheduled:null,queuedAt:null,keys:[]};
 const graphemeSegmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
 function textElements(value){return graphemeSegmenter?Array.from(graphemeSegmenter.segment(value),x=>x.segment):Array.from(value)}
 function liveEdit(before,after){
@@ -560,7 +560,12 @@ function encodeInputCommand(verb,value){
   let binary='';for(let i=0;i<bytes.length;i+=4096)binary+=String.fromCharCode(...bytes.subarray(i,i+4096));
   return verb+' '+btoa(binary);
 }
-function rsTypeStatus(text,state='success'){const e=$('typeStatus');e.textContent=text;e.dataset.state=state;window.PCRTypingControls?.updateState();}
+function rsTypeStatus(text,state='success'){
+  const e=$('typeStatus');
+  if(e.textContent!==text)e.textContent=text;
+  if(e.dataset.state!==state)e.dataset.state=state;
+  window.PCRTypingControls?.updateState();
+}
 function rsUpdateTypingUI(){
   $('typingMode').textContent=liveTyping?'Live typing: on':'Live typing: off';
   $('typingMode').setAttribute('aria-pressed',String(liveTyping));
@@ -575,13 +580,13 @@ function rsPauseLive(message){
   const draft=live.keys.filter(job=>job.reset||job.key===13).map(job=>job.value+'\n').join('');
   if(draft)$('typeText').value=draft+$('typeText').value;
   for(const job of live.keys)job.resolve(false);live.keys=[];
-  clearTimeout(live.timer);live.timer=null;live.queuedAt=null;live.paused=true;live.generation++;
+  live.scheduled=null;live.queuedAt=null;live.paused=true;live.generation++;
   rsTypeStatus(message,'error');
 }
 function rsResetTypingContext(focus=true){
   window.dispatchEvent?.(new Event('pcr:typing-reset'));
   for(const job of live.keys)job.resolve(false);live.keys=[];
-  clearTimeout(live.timer);live.timer=null;live.queuedAt=null;live.generation++;live.sent='';live.paused=false;
+  live.scheduled=null;live.queuedAt=null;live.generation++;live.sent='';live.paused=false;
   $('typeText').value='';composing=false;
   rsTypeStatus('Live typing ready. Changes go to the selected PC field.');
   if(focus)rsFocusTyping();
@@ -594,7 +599,7 @@ function rsNewField(){
 function rsTypingMode(){
   if(typeBusy||qb||rsTypingDirty()) {rsTypeStatus('Wait for typing to finish before changing mode.','pending');return;}
   liveTyping=!liveTyping;ls('pcr_live_typing',String(liveTyping));
-  live.generation++;clearTimeout(live.timer);live.timer=null;
+  live.generation++;live.scheduled=null;live.queuedAt=null;
   // A manual draft becomes live only after the user deliberately starts a field.
   if(liveTyping){live.sent='';live.paused=!!$('typeText').value;rsTypeStatus(live.paused?'Select the PC field, then tap New field to start live typing.':'Live typing ready.');}
   else rsTypeStatus('Compose here and tap Paste into PC. Sending replaces the PC clipboard.');
@@ -603,12 +608,15 @@ function rsTypingMode(){
 function rsScheduleLive(){
   if(liveTyping&&!live.paused&&!composing&&rs.on&&rs.m&&live.queuedAt==null&&
      (live.keys.length||$('typeText').value!==live.sent))live.queuedAt=Date.now();
-  // Keep the first deadline even during a burst of edits or held Backspace.
-  if(live.timer!==null)return;
+  // Coalesce synchronous input and composition events without waiting on a
+  // WebView timer. A pause, new field or IME composition invalidates this ticket.
+  if(live.scheduled!==null)return;
   if(!liveTyping||live.paused||composing||!rs.on||!rs.m||typeBusy||qb||qq.length||mouseDrag||g?.dr)return;
   if(!live.keys.length&&$('typeText').value===live.sent)return;
-  rsTypeStatus('Typing…','pending');
-  live.timer=setTimeout(rsDrainLive,live.keys.length?0:8);
+  const ticket=live.scheduled={};
+  queueMicrotask(()=>{
+    if(live.scheduled===ticket)return rsDrainLive();
+  });
 }
 async function typingRequest(commands){
   if(window.PCRHoldControl&&!window.PCRHoldControl.can('pc'))throw Error('Hold to control before sending input.');
@@ -620,12 +628,13 @@ async function typingRequest(commands){
   }finally{clearTimeout(timeout);}
 }
 async function rsDrainLive(){
-  live.timer=null;
+  live.scheduled=null;
   if(!liveTyping||live.paused||composing||!rs.on||!rs.m||typeBusy||qb||qq.length||mouseDrag||g?.dr)return;
   // A raw key is an event-order barrier: synchronize its captured text first,
   // apply the key, and only then deliver text entered after that key event.
   const job=live.keys[0],value=job?job.value:$('typeText').value;
   if(!job&&value===live.sent){live.queuedAt=null;return;}
+  rsTypeStatus('Typing…','pending');
   const queuedAt=live.queuedAt??Date.now();
   live.queuedAt=null;
   const generation=live.generation;typeBusy=true;
@@ -655,7 +664,7 @@ $('typeText').addEventListener('keydown',event=>{
   if(window.PCRHoldControl&&!window.PCRHoldControl.can('pc'))return;
   void rsQueueRemoteCommand(event.shiftKey?'combo 16,9':'key 9');
 });
-$('typeText').addEventListener('compositionstart',()=>{composing=true;clearTimeout(live.timer);live.timer=null;});
+$('typeText').addEventListener('compositionstart',()=>{composing=true;live.scheduled=null;live.queuedAt=null;});
 $('typeText').addEventListener('compositionend',()=>{composing=false;rsScheduleLive();});
 $('typeText').addEventListener('input',e=>{if(!e.isComposing)rsScheduleLive();});
 $('typeText').addEventListener('beforeinput',e=>{
