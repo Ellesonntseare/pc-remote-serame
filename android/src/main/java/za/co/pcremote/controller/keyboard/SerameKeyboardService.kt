@@ -192,7 +192,9 @@ class SerameKeyboardService : InputMethodService() {
         prefs.learnedWords = loadedDictionary
     }
     private val recent = RecentEntries()
+    private var suggestionPanel: SuggestionPanel? = null
     internal fun clearRecentEntries() {
+        dismissSuggestionPanel()
         recent.clear()
         typedWord = ""
         if (toolbarLayout?.suggestions == true) displaySuggestions(null)
@@ -256,6 +258,7 @@ class SerameKeyboardService : InputMethodService() {
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onCreateInputView(): View {
+        dismissSuggestionPanel()
         C.theme(prefs.light)
         handler.removeCallbacks(prepareLetters)
         toolbarLayout = null
@@ -344,6 +347,7 @@ class SerameKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        dismissSuggestionPanel()
         showNavigationBar()
         C.theme(prefs.light)
         if (::outer.isInitialized && surfaceLight != prefs.light) {
@@ -424,7 +428,7 @@ class SerameKeyboardService : InputMethodService() {
 
     private fun needsWordContext(): Boolean =
         !isPassword && fieldMode == MODE_TEXT && !DeviceCompanion.typingToPC &&
-            page == PAGE_LETTERS && !toolsOpen &&
+            page == PAGE_LETTERS && !toolsOpen && suggestionPanel == null &&
             (suggestionsAllowed() || (typedWord.isNotEmpty() && prefs.shortcuts.isNotBlank()))
 
     private fun updateSuggestions() {
@@ -450,11 +454,47 @@ class SerameKeyboardService : InputMethodService() {
                 ellipsize = TextUtils.TruncateAt.END
                 setTextColor(if(i==1) C.ACCENT else C.TEXT)
                 textSize = 16f
-                setOnClickListener { insertSuggestion(text.toString()) }
+                setOnClickListener { if (suggestionPanel == null) insertSuggestion(text.toString()) }
+                setOnLongClickListener { manageSuggestion(text.toString()); true }
             }
             candidates.add(option)
             suggestionBar.addView(option,LinearLayout.LayoutParams(0,dp(42),1f))
         }
+    }
+
+    private fun dismissSuggestionPanel() {
+        val panel = suggestionPanel ?: return
+        suggestionPanel = null
+        outer.removeView(panel)
+        root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+    }
+
+    private fun manageSuggestion(value: String) {
+        if (suggestionPanel != null || !isInputViewShown || !suggestionsAllowed() ||
+            candidatePrefix == null || value.isBlank()) return
+        if (!prefs.learnWords || !RecentEntries.valid(value) || value == candidatePrefix) {
+            toast("Hold a suggested word or recent number to edit it")
+            return
+        }
+        val draft = SuggestionDraft(value)
+        cancelPresses()
+        cancelSuggestions()
+        lateinit var panel: SuggestionPanel
+        panel = SuggestionPanel(this, draft, allowRecents() && recent.matches("").isNotEmpty()) { action ->
+            if (suggestionPanel === panel) {
+                dismissSuggestionPanel()
+                if (action != SuggestionDraft.Action.CANCEL && suggestionsAllowed() && prefs.learnWords) {
+                    draft.finish(action, recent, words, allowRecents())
+                    if (loadedDictionary != words.saved()) saveDictionary()
+                    if (typedWord.equals(value, ignoreCase = true)) typedWord = ""
+                }
+                displaySuggestions(null)
+                updateSuggestions()
+            }
+        }
+        suggestionPanel = panel
+        root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        outer.addView(panel, FrameLayout.LayoutParams(-1, -1))
     }
 
     private fun populateSuggestions() {
@@ -560,6 +600,7 @@ class SerameKeyboardService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        dismissSuggestionPanel()
         super.onFinishInputView(finishingInput)
         if (toolbarLayout?.suggestions == true) displaySuggestions(null)
         typedWord = ""

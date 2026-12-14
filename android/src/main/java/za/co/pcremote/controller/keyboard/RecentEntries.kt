@@ -14,13 +14,18 @@ internal class RecentEntries {
 
     fun clear() = entries.clear()
 
+    companion object {
+        fun valid(value: String) =
+            (value.length in 1..15 && value.all { it.isDigit() }) ||
+            (value.length in 2..40 && value.first().isLetter() && value.last().isLetter() &&
+                value.all { it.isLetter() || it == '\'' || it == '’' })
+    }
+
+    fun remove(value: String) = entries.removeAll { it.equals(value, ignoreCase = true) }
+
     fun remember(value: String) {
-        if (scope.isEmpty()) return
-        val number = value.length in 1..15 && value.all { it.isDigit() }
-        val word = value.length in 2..40 && value.first().isLetter() && value.last().isLetter() &&
-            value.all { it.isLetter() || it.code == 39 || it == '’' }
-        if (!number && !word) return
-        entries.removeAll { it.equals(value, ignoreCase = true) }
+        if (scope.isEmpty() || !valid(value)) return
+        remove(value)
         entries.add(0, value)
         if (entries.size > 16) entries.removeAt(entries.lastIndex)
     }

@@ -5,8 +5,14 @@ import java.util.Locale
 /** Small offline vocabulary. Only completed words explicitly typed here are learned. */
 internal class WordSuggestions(saved: String = "") {
     private val learned = linkedMapOf<String, Int>()
+    // Only built-in vocabulary can stay muted. Never retain a deleted personal spelling.
+    private val muted = mutableSetOf<String>()
     init {
-        saved.lineSequence().take(600).forEach { line ->
+        saved.lineSequence().take(600 + common.size).forEach { line ->
+            if (line.startsWith("!") && line.drop(1) in index) {
+                muted.add(line.drop(1))
+                return@forEach
+            }
             val parts=line.split('\t'); val word=parts.firstOrNull().orEmpty()
             val count=parts.getOrNull(1)?.toIntOrNull()?:0
             if(valid(word)&&count>0) learned[word]=count.coerceAtMost(10000)
@@ -15,10 +21,27 @@ internal class WordSuggestions(saved: String = "") {
     fun learn(word: String) {
         val key=word.lowercase(Locale.ROOT)
         if(!valid(key))return
+        muted.remove(key)
         learned[key]=((learned[key]?:0)+1).coerceAtMost(10000)
         if(learned.size>500)learned.minByOrNull { it.value }?.key?.let { learned.remove(it) }
     }
-    fun saved()=learned.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+    fun forget(word: String) {
+        val key = word.lowercase(Locale.ROOT)
+        learned.remove(key)
+        if (key in index) muted.add(key)
+    }
+    fun replace(word: String, replacement: String, fromRecents: Boolean) {
+        val key = word.lowercase(Locale.ROOT)
+        val next = replacement.lowercase(Locale.ROOT)
+        if (!valid(next) || !valid(key) || key == next) return
+        val count = learned[key]
+        forget(key)
+        muted.remove(next)
+        // A correction to a session-only entry must stay session-only.
+        if (count != null) learned[next] = maxOf(count, learned[next] ?: 0)
+        else if (!fromRecents) learn(next)
+    }
+    fun saved()=(learned.entries.map { "${it.key}\t${it.value}" } + muted.map { "!$it" }).joinToString("\n")
     fun suggest(prefix: String, personal: Boolean = true): List<String> {
         if(prefix.isNotEmpty()&&!valid(prefix,1))return emptyList()
         val key=prefix.lowercase(Locale.ROOT)
@@ -31,7 +54,8 @@ internal class WordSuggestions(saved: String = "") {
         }
         for (candidate in common) {
             if (ranked.size == 3) break
-            if (candidate != key && candidate.startsWith(key) && candidate !in ranked) ranked.add(candidate)
+            if (candidate != key && candidate.startsWith(key) && candidate !in ranked &&
+                (!personal || candidate !in muted)) ranked.add(candidate)
         }
         return ranked.map { word ->
             when {
