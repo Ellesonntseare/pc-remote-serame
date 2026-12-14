@@ -129,6 +129,12 @@ class SerameKeyboardService : InputMethodService() {
     private val queue get() = prefs.queue
     private val candidates = mutableListOf<TextView>()
     private var candidatePrefix: String? = null
+    private val suggestionWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val suggestionReads = SuggestionReads()
+    private val capsReads = SuggestionReads()
+    private val capsWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    // Touch callbacks are cleared on hide. Read completions must still release their slots.
+    private val readResults = Handler(Looper.getMainLooper())
     private val refreshCandidates = Runnable { populateSuggestions() }
     private val activePress = mutableSetOf<Runnable>()
     private val thumbnails = android.util.LruCache<String,Bitmap>(8)
@@ -185,6 +191,10 @@ class SerameKeyboardService : InputMethodService() {
         clipboard.removePrimaryClipChangedListener(clipListener)
         companionObserver?.invoke(); companionObserver=null
         recognizer?.destroy();recognizer=null
+        cancelSuggestions()
+        capsReads.invalidate()
+        capsWorker.shutdownNow()
+        suggestionWorker.shutdownNow()
         clipWorker.shutdownNow()
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
@@ -240,7 +250,7 @@ class SerameKeyboardService : InputMethodService() {
         bubbleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
         bubbleView.background = roundBg(C.KEY_DOWN)
         bubbleView.elevation = dp(6).toFloat()
-        bubbleView.visibility = View.GONE
+        bubbleView.visibility = View.INVISIBLE
         outer.addView(bubbleView, FrameLayout.LayoutParams(dp(48), dp(52)))
 
         render()
@@ -318,7 +328,8 @@ class SerameKeyboardService : InputMethodService() {
                 "serame.quick" -> page=PAGE_SHORTCUTS
             }
         }
-        shift = OFF
+        capsReads.invalidate()
+        shift = if (prefs.autoCap && !isPassword && (info?.initialCapsMode ?: 0) != 0) ONCE else OFF
         if (::outer.isInitialized) render()
         autoCapitalize()
     }
@@ -337,10 +348,15 @@ class SerameKeyboardService : InputMethodService() {
             (info?.imeOptions?:0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING==0
     }
 
-    private fun updateSuggestions() {
+    private fun cancelSuggestions() {
+        suggestionReads.invalidate()
         handler.removeCallbacks(refreshCandidates)
+    }
+
+    private fun updateSuggestions() {
+        cancelSuggestions()
         if (page == PAGE_LETTERS && !toolsOpen && suggestionsAllowed()) {
-            handler.postDelayed(refreshCandidates, 32)
+            handler.postDelayed(refreshCandidates, 70)
         }
     }
 
@@ -370,8 +386,28 @@ class SerameKeyboardService : InputMethodService() {
     private fun populateSuggestions() {
         if (!isInputViewShown || !suggestionsAllowed() || page != PAGE_LETTERS || toolsOpen) return
         val ic = currentInputConnection ?: return
-        val selection = cursorStart != cursorEnd
-        val prefix = if(selection) null else WordSuggestions.prefix(ic.getTextBeforeCursor(48,0)?.toString().orEmpty())
+        if (cursorStart != cursorEnd) return displaySuggestions(null)
+        // A slow editor can block an InputConnection read for seconds.
+        // Keep one read in flight and coalesce intervening changes.
+        if (!suggestionReads.begin()) return
+        suggestionWorker.execute {
+            val prefix = try {
+                ic.getTextBeforeCursor(48, 0)?.let { WordSuggestions.prefix(it.toString()) }
+            } catch (_: RuntimeException) { null }
+            readResults.post {
+                when (suggestionReads.finish()) {
+                    SuggestionReads.Result.RETRY -> populateSuggestions()
+                    SuggestionReads.Result.IGNORE -> Unit
+                    SuggestionReads.Result.DISPLAY -> if (ic === currentInputConnection &&
+                        isInputViewShown && page == PAGE_LETTERS && !toolsOpen && suggestionsAllowed()) {
+                        displaySuggestions(prefix)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun displaySuggestions(prefix: String?) {
         if (prefix == candidatePrefix) return
         candidatePrefix = prefix
         val options = if(prefix.isNullOrEmpty()) emptyList() else {
@@ -408,9 +444,9 @@ class SerameKeyboardService : InputMethodService() {
         typedWord="";autoCapitalize();updateSuggestions()
     }
 
-    private fun learnTypedWord() {
+    private fun learnTypedWord(before: String?) {
         if(suggestionsAllowed()&&prefs.learnWords&&typedWord.isNotEmpty()) {
-            val actual=WordSuggestions.prefix(currentInputConnection?.getTextBeforeCursor(48,0)?.toString().orEmpty())
+            val actual=WordSuggestions.prefix(before.orEmpty())
             if(actual==typedWord){words.learn(actual);prefs.learnedWords=words.saved()}
         }
         typedWord=""
@@ -418,6 +454,8 @@ class SerameKeyboardService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        capsReads.invalidate()
+        cancelSuggestions()
         scanId++
         scanLines = emptyList()
         cancelPresses()
@@ -488,16 +526,17 @@ class SerameKeyboardService : InputMethodService() {
         val w = maxOf(anchor.width, dp(46))
         bubbleView.text = text
         val lp = bubbleView.layoutParams as FrameLayout.LayoutParams
-        lp.width = w
-        lp.height = dp(52)
-        bubbleView.layoutParams = lp
+        if (lp.width != w) {
+            lp.width = w
+            bubbleView.layoutParams = lp
+        }
         bubbleView.translationX = (a[0] - o[0] + (anchor.width - w) / 2).toFloat()
         bubbleView.translationY = maxOf(0, a[1] - o[1] - dp(46)).toFloat()
         bubbleView.visibility = View.VISIBLE
     }
 
     private fun hideBubble() {
-        if (::bubbleView.isInitialized) bubbleView.visibility = View.GONE
+        if (::bubbleView.isInitialized) bubbleView.visibility = View.INVISIBLE
     }
 
     // ---------- Building keys ----------
@@ -924,7 +963,7 @@ class SerameKeyboardService : InputMethodService() {
     }
 
     private fun showAlternates(chars: String) {
-        handler.removeCallbacks(refreshCandidates)
+        cancelSuggestions()
         topBar.removeAllViews()
         for (ch in chars) {
             val s = if (shift != OFF) ch.uppercase() else ch.toString()
@@ -1383,6 +1422,7 @@ class SerameKeyboardService : InputMethodService() {
     }
 
     private fun typeLetter(c: Char) {
+        capsReads.invalidate()
         val out = if (shift != OFF) c.uppercaseChar() else c
         if(ctrl||alt){val codes=mutableListOf<Int>();if(ctrl)codes.add(17);if(alt)codes.add(18);codes.add(c.uppercaseChar().code);DeviceCompanion.shortcut(*codes.toIntArray());ctrl=false;alt=false;buildCompanionBar()}
         else if(DeviceCompanion.typingToPC)DeviceCompanion.type(out.toString())else currentInputConnection?.commitText(out.toString(), 1)
@@ -1397,8 +1437,9 @@ class SerameKeyboardService : InputMethodService() {
 
     private fun typeChar(s: String) {
         val separator = s.length == 1 && s[0] in " .,!?;:"
-        if(separator)learnTypedWord()
-        if (separator && expandShortcut(s)) {
+        val before = if (separator) wordContext() else null
+        if (separator) learnTypedWord(before)
+        if (before != null && expandShortcut(s, before)) {
             autoCapitalize()
             updateSuggestions()
             return
@@ -1409,13 +1450,12 @@ class SerameKeyboardService : InputMethodService() {
     private fun deleteOne() {
         if(DeviceCompanion.typingToPC){DeviceCompanion.key(8);return}
         val ic = currentInputConnection ?: return
-        val sel = ic.getSelectedText(0)
-        if (sel != null && sel.isNotEmpty()) {
-            ic.commitText("", 1)
-        } else {
-            if (!ic.deleteSurroundingTextInCodePoints(1, 0)) {
+        // Android already reports selection changes. Never wait for the editor on each repeat.
+        when {
+            cursorStart < 0 || cursorEnd < 0 || cursorStart != cursorEnd ->
                 sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
-            }
+            !ic.deleteSurroundingTextInCodePoints(1, 0) ->
+                sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         }
         autoCapitalize()
         typedWord=typedWord.dropLast(1)
@@ -1429,7 +1469,7 @@ class SerameKeyboardService : InputMethodService() {
     }
 
     private fun pressEnter() {
-        learnTypedWord()
+        learnTypedWord(wordContext(learningOnly = true))
         if(DeviceCompanion.typingToPC){DeviceCompanion.key(13);return}
         val action = enterAction()
         if (action in actionSet) {
@@ -1442,11 +1482,15 @@ class SerameKeyboardService : InputMethodService() {
 
     // ---------- Text shortcuts ----------
 
-    private fun expandShortcut(separator: String): Boolean {
-        if(DeviceCompanion.typingToPC)return false
-        if (isPassword || fieldMode != MODE_TEXT) return false
+    private fun wordContext(learningOnly: Boolean = false): String? {
+        if (isPassword || fieldMode != MODE_TEXT || DeviceCompanion.typingToPC) return null
+        val learning = typedWord.isNotEmpty() && suggestionsAllowed() && prefs.learnWords
+        if (!learning && (learningOnly || prefs.shortcuts.isBlank())) return null
+        return currentInputConnection?.getTextBeforeCursor(48, 0)?.toString()
+    }
+
+    private fun expandShortcut(separator: String, before: String): Boolean {
         val ic = currentInputConnection ?: return false
-        val before = ic.getTextBeforeCursor(40, 0)?.toString() ?: return false
         val word = before.takeLastWhile { it.isLetterOrDigit() || it == '\'' }
         if (word.isEmpty()) return false
 
@@ -1471,6 +1515,7 @@ class SerameKeyboardService : InputMethodService() {
     // ---------- Shift, caps lock, auto-capitalize ----------
 
     private fun onShiftTap() {
+        capsReads.invalidate()
         val now = SystemClock.uptimeMillis()
         shift = when {
             shift == CAPS -> OFF
@@ -1483,14 +1528,33 @@ class SerameKeyboardService : InputMethodService() {
     }
 
     private fun autoCapitalize() {
-        if (!prefs.autoCap || isPassword || shift == CAPS) return
+        capsReads.invalidate()
+        requestCaps()
+    }
+
+    private fun requestCaps() {
+        if (!prefs.autoCap || isPassword || shift == CAPS || DeviceCompanion.typingToPC) return
         val info = currentInputEditorInfo ?: return
-        if (info.inputType == InputType.TYPE_NULL) return
-        val mode = currentInputConnection?.getCursorCapsMode(info.inputType) ?: 0
-        val wanted = if (mode != 0) ONCE else OFF
-        if (shift != wanted) {
-            shift = wanted
-            refreshLetters()
+        val flags = InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_CAP_WORDS or
+            InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        if (info.inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT ||
+            info.inputType and flags == 0) return
+        val ic = currentInputConnection ?: return
+        if (!capsReads.begin()) return
+        val inputType = info.inputType
+        capsWorker.execute {
+            val mode = try { ic.getCursorCapsMode(inputType) } catch (_: RuntimeException) { null }
+            readResults.post {
+                when (capsReads.finish()) {
+                    SuggestionReads.Result.RETRY -> requestCaps()
+                    SuggestionReads.Result.IGNORE -> Unit
+                    SuggestionReads.Result.DISPLAY -> if (mode != null && ic === currentInputConnection &&
+                        !isPassword && shift != CAPS && !DeviceCompanion.typingToPC) {
+                        shift = if (mode != 0) ONCE else OFF
+                        refreshLetters()
+                    }
+                }
+            }
         }
     }
 
