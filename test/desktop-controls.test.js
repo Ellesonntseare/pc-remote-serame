@@ -19,8 +19,15 @@ test('the dedicated scroll rail and common keyboard controls are visible outside
   assert.match(f.rail.getAttribute('aria-label'),/one finger/);assert.equal(f.rail.tabIndex,0);assert.ok(f.rail.querySelector('.remoteScrollTrack .remoteScrollThumb'));
   for(const selector of ['#rsKeyboard','[data-files-button]','#rsFullscreen']){assert.equal(dock.contains(doc.querySelector(selector)),true);assert.equal(options.contains(doc.querySelector(selector)),false);}
   for(const id of ['keyToggle','rsk'])assert.ok(options.contains(doc.getElementById(id)));
-  assert.equal(doc.querySelector('.dockQuickKeys').children.length,5);doc.querySelectorAll('.dockDirectKey').forEach(button=>button.click());assert.deepEqual(f.keys,[13,8]);
+  const quickKeys=dock.querySelector('.dockQuickKeys');
+  assert.equal(quickKeys.children.length,6);
+  const buttons=Array.from(quickKeys.querySelectorAll('.dockDirectKey'));
+  assert.deepEqual(buttons.map(button=>button.textContent),['Tab','Enter','Backspace']);
+  buttons.forEach(button=>button.click());
+  assert.deepEqual(f.keys,[9,13,8]);
   f.window.PCRCanAccess=()=>false;f.window.dispatchEvent(new f.window.Event('pcr:auth'));assert.equal(doc.getElementById('rsKeyboard').dataset.pcrDenied,'true');
+  buttons.forEach(button=>button.click());
+  assert.deepEqual(f.keys,[9,13,8],'direct keys respect the PC control permission');
   f.window.PCRCanAccess=()=>true;f.window.dispatchEvent(new f.window.Event('pcr:auth'));assert.equal(doc.getElementById('rsKeyboard').dataset.pcrDenied,'false','relocated controls update their permission gates after sign-in');
 });
 
