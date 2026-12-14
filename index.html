@@ -199,6 +199,13 @@ html.appBooting .app{visibility:hidden}html.appBooting #pairGate{visibility:hidd
 <script src="/connect-improvements.js" defer></script>
 <link rel="stylesheet" href="/connect-workspace.css">
 <script src="/connect-workspace.js" defer></script>
+<style>
+#rs #remoteSwipeDock .dockQuickKeys:has([data-remote-key="9"]){grid-template-columns:repeat(6,minmax(0,1fr))!important}
+@media(max-width:420px){
+  #rs #remoteSwipeDock .dockQuickKeys:has([data-remote-key="9"]){gap:3px!important}
+  #rs #remoteSwipeDock .dockQuickKeys:has([data-remote-key="9"]) button{min-width:0;padding-inline:0!important;font-size:9px!important}
+}
+</style>
 </head>
 <body>
 <div id="appBoot" role="status" aria-live="polite"><span aria-hidden="true"></span>Connecting to your workspace…</div>
@@ -628,6 +635,14 @@ async function rsDrainLive(){
     if(generation===live.generation)rsPauseLive('Live typing paused: '+(e.message||'connection lost')+'. Check the PC text, select the field, then tap New field. Your draft is kept.');
   }finally{typeBusy=false;flush();rsScheduleLive();}
 }
+$('typeText').addEventListener('keydown',event=>{
+  if(event.key!=='Tab'||event.isComposing||composing||event.altKey||event.ctrlKey||event.metaKey||
+     !typingPanelOpen||!liveTyping||live.paused||!rs.on||!rs.m)return;
+  event.preventDefault();
+  if(window.PCRCanAccess&&!window.PCRCanAccess('control'))return;
+  if(window.PCRHoldControl&&!window.PCRHoldControl.can('pc'))return;
+  void rsQueueRemoteCommand(event.shiftKey?'combo 16,9':'key 9');
+});
 $('typeText').addEventListener('compositionstart',()=>{composing=true;clearTimeout(live.timer);live.timer=null;});
 $('typeText').addEventListener('compositionend',()=>{composing=false;rsScheduleLive();});
 $('typeText').addEventListener('input',e=>{if(!e.isComposing)rsScheduleLive();});
@@ -701,6 +716,7 @@ function rsQueueRemoteCommand(command){
   input.value='';rsScheduleLive();return completion;
 }
 async function rsTypeKey(key){
+  if(key===9&&liveTyping&&!live.paused)return rsQueueRemoteCommand('key 9');
   if(composing)return;
   if(liveTyping){
     if(live.paused||!rs.on||!rs.m){rsTypeStatus('Select the PC field and tap New field before continuing.','error');return false;}

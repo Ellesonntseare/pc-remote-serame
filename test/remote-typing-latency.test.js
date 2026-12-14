@@ -9,7 +9,7 @@ function fixture(){
     setTimeout(fn,ms){timers.set(++id,{fn,ms});return id},clearTimeout(key){timers.delete(key)},
     typingRequest(cmds){return new Promise(resolve=>requests.push({cmds,resolve}))}};
   vm.runInNewContext(html.slice(html.indexOf('function rsScheduleLive()'),html.indexOf('async function typingRequest('))+
-    html.slice(html.indexOf('async function rsDrainLive()'),html.indexOf("$('typeText').addEventListener('compositionstart'")),ctx);
+    html.slice(html.indexOf('async function rsDrainLive()'),html.indexOf("$('typeText').addEventListener('keydown'")),ctx);
   return {ctx,input,live,timers,requests,fire(){const timer=timers.get(live.timer);timers.delete(live.timer);return timer.fn()}};
 }
 test('continuous remote typing keeps the first send deadline and waits for acknowledgement',async()=>{

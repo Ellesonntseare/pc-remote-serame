@@ -134,3 +134,21 @@ test('hardware Enter and Backspace never focus the hidden phone textarea',async 
   const enter=k.run('rsTypeKey(13)');await until(()=>k.requests.length===1);k.requests[0].resolve();await enter;
   assert.equal(k.node('typeText').focusCount,0);
 });
+
+test('phone Tab sends earlier text first and starts the next field with a clean draft',async t=>{
+  const k=keyboard();t.after(()=>k.dispose());
+  k.run('typingPanelOpen=true');k.input('first');
+  let prevented=false;
+  k.node('typeText').listeners.keydown({key:'Tab',preventDefault(){prevented=true;}});
+  assert.equal(prevented,true);assert.equal(k.node('typeText').value,'');
+  k.input('next');await until(()=>k.requests.length===1);
+  assert.equal(k.requests[0].cmds[1],'key 9');k.requests[0].resolve();
+  await until(()=>k.requests.length===2);assert.deepEqual(edit(k.requests[1]),{remove:0,text:'next'});k.requests[1].resolve();
+});
+
+test('remote dock Tab follows live input and respects the current edit',async t=>{
+  const k=keyboard();t.after(()=>k.dispose());
+  k.input('before');const tab=k.run('rsTypeKey(9)');
+  await until(()=>k.requests.length===1);assert.equal(k.requests[0].cmds[1],'key 9');
+  k.requests[0].resolve();assert.equal(await tab,true);
+});

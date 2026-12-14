@@ -859,6 +859,14 @@ class SerameKeyboardService : InputMethodService() {
                 topBar.addView(icon("zap","Text shortcuts"){page=PAGE_SHORTCUTS;render()}.apply { setTextColor(C.ACCENT) })
                 idle(spacer(1f))
             }
+            topBar.addView(barKey("Tab") {
+                typedWord = ""
+                capsReads.invalidate()
+                cancelSuggestions()
+                if (DeviceCompanion.typingToPC) DeviceCompanion.key(9)
+                else sendDownUpKeyEvents(KeyEvent.KEYCODE_TAB)
+            }, LinearLayout.LayoutParams(dp(42), dp(44)))
+            idle(spacer(1f))
             idle(icon("chevron-left","Move cursor left"){sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)})
             idle(spacer(1f))
             idle(icon("chevron-right","Move cursor right"){sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)})
