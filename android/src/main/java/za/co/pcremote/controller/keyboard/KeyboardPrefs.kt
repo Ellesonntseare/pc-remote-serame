@@ -64,6 +64,9 @@ class Prefs(context: Context) {
     var suggestions: Boolean
         get() = sp.getBoolean("suggestions", true)
         set(v) { sp.edit().putBoolean("suggestions", v).apply() }
+    var showRecent: Boolean
+        get() = sp.getBoolean("showRecent", true)
+        set(v) { sp.edit().putBoolean("showRecent", v).apply() }
     var learnWords: Boolean
         get() = sp.getBoolean("learnWords", true)
         set(v) { sp.edit().putBoolean("learnWords", v).apply() }

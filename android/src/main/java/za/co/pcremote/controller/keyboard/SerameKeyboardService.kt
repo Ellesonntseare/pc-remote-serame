@@ -191,6 +191,13 @@ class SerameKeyboardService : InputMethodService() {
         loadedDictionary = words.saved()
         prefs.learnedWords = loadedDictionary
     }
+    private val recent = RecentEntries()
+    internal fun clearRecentEntries() {
+        recent.clear()
+        typedWord = ""
+        if (toolbarLayout?.suggestions == true) displaySuggestions(null)
+    }
+    private fun allowRecents() = prefs.showRecent && prefs.learnWords && suggestionsAllowed()
     private var typedWord=""
     private lateinit var bubbleView: TextView
 
@@ -386,6 +393,9 @@ class SerameKeyboardService : InputMethodService() {
                 "serame.quick" -> page=PAGE_SHORTCUTS
             }
         }
+        val app = info?.packageName.orEmpty()
+        recent.select(if (app == packageName && DeviceCompanion.remoteContext) "remote:$app" else app)
+        if (!prefs.learnWords || !prefs.showRecent || !prefs.suggestions) recent.clear()
         capsReads.invalidate()
         shift = if (prefs.autoCap && !isPassword && (info?.initialCapsMode ?: 0) != 0) ONCE else OFF
         if (::outer.isInitialized) render()
@@ -479,7 +489,9 @@ class SerameKeyboardService : InputMethodService() {
                     SuggestionReads.Result.DISPLAY -> if (ic === currentInputConnection &&
                         isInputViewShown && needsWordContext()) {
                         editorWord = snapshot
-                        if (suggestionsAllowed()) displaySuggestions(snapshot?.prefix)
+                        if (suggestionsAllowed()) displaySuggestions(snapshot?.let {
+                            if (it.prefix.isEmpty() && (it.before.isNotEmpty() || it.tail.isNotEmpty())) null else it.prefix
+                        })
                     }
                 }
             }
@@ -487,20 +499,23 @@ class SerameKeyboardService : InputMethodService() {
     }
 
     private fun displaySuggestions(prefix: String?) {
-        if (prefix == candidatePrefix) return
+        if (prefix == candidatePrefix && !prefix.isNullOrEmpty()) return
+        if (prefix == null && candidatePrefix == null) return
         candidatePrefix = prefix
-        val options = if(prefix.isNullOrEmpty()) emptyList() else {
+        val history = if (prefix != null && allowRecents()) recent.matches(prefix) else emptyList()
+        val options = if (prefix.isNullOrEmpty()) history else {
             val shortcut=prefs.shortcuts.lineSequence().firstOrNull {
                 it.substringBefore('=').trim().equals(prefix,true)
             }?.substringAfter('=',"")?.trim()?.takeIf { it.isNotEmpty() }?.let {
                 if(prefix.first().isUpperCase())it.replaceFirstChar(Char::uppercase) else it
             }
-            listOfNotNull(shortcut)+words.suggest(prefix,prefs.learnWords)
+            (listOfNotNull(shortcut) + history + words.suggest(prefix, prefs.learnWords))
+                .distinctBy { it.lowercase() }
         }
         suggestionBar.visibility=if(options.isEmpty())View.GONE else View.VISIBLE
         idleControls.forEach { it.visibility=if(options.isEmpty())View.VISIBLE else View.GONE }
         candidates.forEachIndexed { i,v ->
-            val index = when(i) { 0 -> 1; 1 -> 0; else -> 2 }
+            val index = if (prefix == "") i else when(i) { 0 -> 1; 1 -> 0; else -> 2 }
             val label = options.getOrNull(index) ?: if(i==0 && options.isNotEmpty()) prefix.orEmpty() else ""
             if(v.text.toString()!=label) v.text = label
             v.isEnabled = label.isNotEmpty()
@@ -512,19 +527,32 @@ class SerameKeyboardService : InputMethodService() {
         val connection = currentInputConnection ?: return
         val snapshot = editorWord ?: return
         if (word.isBlank() || !suggestionsAllowed() || cursorStart != cursorEnd ||
-            snapshot.prefix != prefix || prefix.isEmpty()) return
+            snapshot.prefix != prefix) return
+        if (prefix.isEmpty()) {
+            if (!allowRecents() || snapshot.before.isNotEmpty() || snapshot.tail.isNotEmpty() ||
+                word !in recent.matches("")) return
+            if (connection.commitText(word + " ", 1)) recent.remember(word)
+            typedWord = ""
+            autoCapitalize()
+            updateSuggestions()
+            return
+        }
         val tail = snapshot.tail
         connection.beginBatchEdit()
         try {
             if (!connection.deleteSurroundingText(prefix.length, tail.length)) return
             connection.commitText(word+" ",1)
         } finally { connection.endBatchEdit() }
-        if(prefs.learnWords){words.learn(word);saveDictionary()}
+        if (allowRecents()) recent.remember(word)
+        if (prefs.learnWords && word.any { it.isLetter() }) { words.learn(word); saveDictionary() }
         typedWord="";autoCapitalize();updateSuggestions()
     }
 
     private fun learnTypedWord(before: String?) {
         if(suggestionsAllowed()&&prefs.learnWords&&typedWord.isNotEmpty()) {
+            // Only the keys actually tapped here may enter the recent list.
+            // A delayed editor snapshot must not make fast typists lose recents.
+            if (allowRecents() && (before == null || before == typedWord)) recent.remember(typedWord)
             val actual=WordSuggestions.prefix(before.orEmpty())
             if(actual==typedWord){words.learn(actual);saveDictionary()}
         }
@@ -534,6 +562,7 @@ class SerameKeyboardService : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         if (toolbarLayout?.suggestions == true) displaySuggestions(null)
+        typedWord = ""
         capsReads.invalidate()
         cancelSuggestions()
         scanId++
@@ -967,7 +996,7 @@ class SerameKeyboardService : InputMethodService() {
                 idle(spacer(1f))
             }
             topBar.addView(barKey("Tab") {
-                typedWord = ""
+                learnTypedWord(wordContext())
                 capsReads.invalidate()
                 cancelSuggestions()
                 if (DeviceCompanion.typingToPC) DeviceCompanion.key(9)
@@ -1565,6 +1594,14 @@ class SerameKeyboardService : InputMethodService() {
         if (before != null && expandShortcut(s, before)) {
             autoCapitalize()
             updateSuggestions()
+            return
+        }
+        if (s.length == 1 && s[0].isDigit() && allowRecents()) {
+            if (currentInputConnection?.commitText(s, 1) == true) {
+                typedWord = (typedWord + s).take(41)
+                autoCapitalize()
+                updateSuggestions()
+            }
             return
         }
         commit(s)

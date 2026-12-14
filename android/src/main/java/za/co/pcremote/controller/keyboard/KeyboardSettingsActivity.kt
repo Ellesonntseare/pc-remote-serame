@@ -278,13 +278,24 @@ class KeyboardSettingsActivity : Activity() {
         height.addView(slider,dp(168),-1)
         text("More options",14f,C.ACCENT,28)
         toggle("Dark theme",!prefs.light){prefs.light=!it;draw("settings")}
-        toggle("Word suggestions",prefs.suggestions){prefs.suggestions=it}
-        toggle("Learn my frequently typed words",prefs.learnWords){prefs.learnWords=it}
+        toggle("Word suggestions",prefs.suggestions){
+            prefs.suggestions=it
+            if (!it) SerameKeyboardService.instance?.clearRecentEntries()
+        }
+        toggle("Recent words and numbers",prefs.showRecent){
+            prefs.showRecent=it
+            if (!it) SerameKeyboardService.instance?.clearRecentEntries()
+        }
+        toggle("Learn my frequently typed words",prefs.learnWords){
+            prefs.learnWords=it
+            if (!it) SerameKeyboardService.instance?.clearRecentEntries()
+        }
         toggle("Key sounds",prefs.sound){prefs.sound=it}
         toggle("Auto-capitalize",prefs.autoCap){prefs.autoCap=it}
         button("Edit text shortcuts"){draw("edit")}
         button("Enable voice dictation"){requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO),910)}
-        button("Clear learned words"){prefs.learnedWords=""}
+        button("Clear recent words and numbers"){SerameKeyboardService.instance?.clearRecentEntries()}
+        button("Clear learned words"){prefs.learnedWords="";SerameKeyboardService.instance?.clearRecentEntries()}
         button("Clear local clipboard and queue"){
             AlertDialog.Builder(this).setTitle("Clear all saved clips and queued items?")
                 .setMessage("PC backups will stay on your PC.")
