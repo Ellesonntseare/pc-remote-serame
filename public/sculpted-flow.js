@@ -96,6 +96,17 @@
   if(dock){
    const handle=document.createElement('button');handle.type='button';handle.className='ecShelfHandle';handle.setAttribute('aria-label','Expand remote controls');handle.innerHTML='<span></span><small>Drag to resize</small>';dock.prepend(handle);
    const mouseActions=document.createElement('div');mouseActions.className='ecMouseActions';mouseActions.innerHTML='<button type="button" data-ec-click="l">'+icon('mouse')+'Left click</button><button type="button" data-ec-click="r">'+icon('mouse')+'Right click</button>';
+   // The phone layout hides the desktop key strip. Keep Tab with the visible controls.
+   const tabKey=document.createElement('button');
+   tabKey.type='button';tabKey.textContent='Tab';tabKey.dataset.remoteKey='9';
+   tabKey.setAttribute('aria-label','Send Tab to the PC');
+   tabKey.addEventListener('click',()=>{
+    if(dock.classList.contains('ecPanelMoving')||!window.rsTypeKey||!rs.on||!rs.m)return;
+    if(window.PCRCanAccess&&!window.PCRCanAccess('control'))return;
+    if(window.PCRHoldControl&&!window.PCRHoldControl.can('pc'))return;
+    void window.rsTypeKey(9);
+   });
+   mouseActions.append(tabKey);
    function placeMouseActions(){const editor=document.getElementById('typePanel');if(remote.classList.contains('typing')&&editor)editor.prepend(mouseActions);else dock.insertBefore(mouseActions,dock.querySelector('.dockQuickKeys,.remoteSwipeSurfaces')||handle.nextSibling);}
    placeMouseActions();mouseActions.addEventListener('mousedown',event=>event.preventDefault());
    mouseActions.onclick=event=>{const button=event.target.closest('[data-ec-click]');if(button&&dock.classList.contains('ecPanelMoving')){event.preventDefault();return;}if(button&&(!window.PCRCanAccess||window.PCRCanAccess('control'))&&(!window.PCRHoldControl||window.PCRHoldControl.can('pc')))window.qc?.('click '+button.dataset.ecClick);};
