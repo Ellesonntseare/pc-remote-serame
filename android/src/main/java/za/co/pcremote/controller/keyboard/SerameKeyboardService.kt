@@ -154,6 +154,38 @@ class SerameKeyboardService : InputMethodService() {
         val height: Int, val light: Boolean, val borders: Boolean, val width: Int
     )
     private var letterLayout: LetterLayout? = null
+    private data class ToolbarLayout(val light: Boolean, val password: Boolean,
+        val suggestions: Boolean, val pasteNext: Boolean)
+    private var toolbarLayout: ToolbarLayout? = null
+    private var surfaceLight: Boolean? = null
+
+    // Create only detached, editor-independent keys in small batches. All Android
+    // views stay on the UI thread. First use cancels any remaining work.
+    private val preparedLetters = mutableMapOf<Char, TextView>()
+    private var preparedStyle: KeyStyle? = null
+    private data class KeyStyle(val width: Int, val density: Int, val font: Float,
+        val light: Boolean, val numbers: Boolean, val borders: Boolean, val height: Int)
+    private fun keyStyle() = resources.configuration.let {
+        KeyStyle(it.screenWidthDp, it.densityDpi, it.fontScale, prefs.light,
+            prefs.showNumberRow, prefs.borders, prefs.keyHeight)
+    }
+    private val prepareLetters = object : Runnable {
+        override fun run() {
+            if (::outer.isInitialized || instance !== this@SerameKeyboardService) return
+            val style = keyStyle()
+            if (style != preparedStyle) {
+                preparedLetters.clear()
+                preparedStyle = style
+                C.theme(style.light)
+            }
+            repeat(2) {
+                if (preparedLetters.size == 26) return
+                val c = 'a' + preparedLetters.size
+                preparedLetters[c] = makeLetter(c)
+            }
+            if (preparedLetters.size < 26) handler.postDelayed(this, 24)
+        }
+    }
 
     private fun saveDictionary() {
         loadedDictionary = words.saved()
@@ -196,6 +228,7 @@ class SerameKeyboardService : InputMethodService() {
         C.theme(prefs.light)
         clipboard.addPrimaryClipChangedListener(clipListener)
         DeviceCompanion.initialize(this)
+        handler.postDelayed(prepareLetters, 100)
         companionObserver = DeviceCompanion.observe { if (::companionBar.isInitialized) { buildCompanionBar();updateSuggestions() } }
     }
 
@@ -217,6 +250,9 @@ class SerameKeyboardService : InputMethodService() {
 
     override fun onCreateInputView(): View {
         C.theme(prefs.light)
+        handler.removeCallbacks(prepareLetters)
+        toolbarLayout = null
+        surfaceLight = prefs.light
         outer = FrameLayout(this)
         outer.background=roundBg(C.BG).apply {
             val radius=dp(24).toFloat()
@@ -274,7 +310,6 @@ class SerameKeyboardService : InputMethodService() {
 
     override fun onWindowShown() {
         super.onWindowShown()
-        showNavigationBar()
         if (::outer.isInitialized) outer.post { fitNavigationSpace() }
     }
 
@@ -304,9 +339,14 @@ class SerameKeyboardService : InputMethodService() {
         super.onStartInputView(info, restarting)
         showNavigationBar()
         C.theme(prefs.light)
-        if (::outer.isInitialized) outer.background=roundBg(C.BG).apply {
-            val radius=dp(24).toFloat()
-            cornerRadii=floatArrayOf(radius,radius,radius,radius,0f,0f,0f,0f)
+        if (::outer.isInitialized && surfaceLight != prefs.light) {
+            surfaceLight = prefs.light
+            bubbleView.setTextColor(C.TEXT)
+            bubbleView.background = roundBg(C.KEY_DOWN)
+            outer.background=roundBg(C.BG).apply {
+                val radius=dp(24).toFloat()
+                cornerRadii=floatArrayOf(radius,radius,radius,radius,0f,0f,0f,0f)
+            }
         }
         cursorStart = info?.initialSelStart ?: -1
         cursorEnd = info?.initialSelEnd ?: -1
@@ -493,6 +533,7 @@ class SerameKeyboardService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        if (toolbarLayout?.suggestions == true) displaySuggestions(null)
         capsReads.invalidate()
         cancelSuggestions()
         scanId++
@@ -751,12 +792,17 @@ class SerameKeyboardService : InputMethodService() {
         return key(label, weight, STYLE_ACCENT, sound = AudioManager.FX_KEYPRESS_RETURN) { pressEnter() }
     }
 
-    private fun letterKey(c: Char): TextView {
+    private fun makeLetter(c: Char): TextView {
         val k = key(c.toString(), 1f, STYLE_NORMAL, bubble = true, alts = ALTS[c] ?: "") { typeLetter(c) }
         if(!prefs.showNumberRow && c in "qwertyuiop") {
             (k as Glyph).hintDigit=NUMBERS["qwertyuiop".indexOf(c)].toString()
             k.setPadding(0,dp(5),0,0)
         }
+        return k
+    }
+
+    private fun letterKey(c: Char): TextView {
+        val k = preparedLetters.remove(c) ?: makeLetter(c)
         letterKeys.add(k to c)
         return k
     }
@@ -853,6 +899,16 @@ class SerameKeyboardService : InputMethodService() {
     private fun rounded(color:Int,radius:Int)=roundBg(color).apply { cornerRadius=dp(radius).toFloat() }
 
     private fun buildTopBar() {
+        val next = if (page == PAGE_LETTERS && !toolsOpen)
+            ToolbarLayout(prefs.light, isPassword, suggestionsAllowed(),
+                !isPassword && !DeviceCompanion.typingToPC && queue.isNotEmpty())
+        else null
+        if (next != null && toolbarLayout == next) {
+            if (next.suggestions) displaySuggestions(null)
+            buildCompanionBar()
+            return
+        }
+        toolbarLayout = next
         topBar.removeAllViews()
         idleControls.clear()
         topBar.setPadding(dp(4),dp(2),dp(4),0)
@@ -970,6 +1026,9 @@ class SerameKeyboardService : InputMethodService() {
                             "sun-moon" -> {
                                 prefs.light=!prefs.light
                                 C.theme(prefs.light)
+                                surfaceLight = prefs.light
+                                bubbleView.setTextColor(C.TEXT)
+                                bubbleView.background = roundBg(C.KEY_DOWN)
                                 outer.background.setTint(C.BG)
                                 showNavigationBar()
                                 letters()
@@ -988,8 +1047,10 @@ class SerameKeyboardService : InputMethodService() {
 
     private fun buildCompanionBar(){
         if(!::companionBar.isInitialized)return
+        val visible = !isPassword && (DeviceCompanion.typingToPC || manualTools)
+        if (!visible && companionBar.visibility == View.GONE && companionBar.childCount == 0) return
         companionBar.removeAllViews()
-        companionBar.visibility=if(!isPassword&&(DeviceCompanion.typingToPC||manualTools))View.VISIBLE else View.GONE
+        companionBar.visibility = if (visible) View.VISIBLE else View.GONE
         if(companionBar.visibility!=View.VISIBLE)return
         val status=TextView(this).apply{text=DeviceCompanion.state;setTextColor(C.TEXT_DIM);setTextSize(TypedValue.COMPLEX_UNIT_SP,11f);setPadding(dp(8),dp(3),dp(8),dp(3));maxLines=1;ellipsize=TextUtils.TruncateAt.END}
         companionBar.addView(status)
@@ -1022,6 +1083,7 @@ class SerameKeyboardService : InputMethodService() {
     }
 
     private fun showAlternates(chars: String) {
+        toolbarLayout = null
         cancelSuggestions()
         topBar.removeAllViews()
         for (ch in chars) {
@@ -1047,6 +1109,7 @@ class SerameKeyboardService : InputMethodService() {
     }
 
     private fun renderLetters() {
+        if (preparedLetters.isNotEmpty() && preparedStyle != keyStyle()) preparedLetters.clear()
         if (prefs.showNumberRow) body.addView(charRow(NUMBERS))
         body.addView(letterRow("qwertyuiop", false))
         body.addView(letterRow("asdfghjkl", true))
@@ -1622,8 +1685,9 @@ class SerameKeyboardService : InputMethodService() {
 
     private fun refreshLetters() {
         if(shownShift == shift) return
+        val caseChanged = (shownShift > OFF) != (shift != OFF)
         shownShift=shift
-        for ((tv, c) in letterKeys) {
+        if (caseChanged) for ((tv, c) in letterKeys) {
             tv.text = if (shift != OFF) c.uppercaseChar().toString() else c.toString()
             tv.contentDescription = tv.text
         }

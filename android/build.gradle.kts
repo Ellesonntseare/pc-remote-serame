@@ -11,8 +11,8 @@ android {
         applicationId = "za.co.pcremote.controller"
         minSdk = 26
         targetSdk = 35
-        versionCode = 42
-        versionName = "2.3.19"
+        versionCode = 43
+        versionName = "2.3.20"
     }
 
     buildFeatures { buildConfig = true }

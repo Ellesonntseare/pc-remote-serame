@@ -90,6 +90,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var keyboardGeneration=0
     private var measureTypingUntil = 0L
     private var phoneKeyboardRequested=false
+    private val typingWifi by lazy { TypingWifi(applicationContext) }
+    private fun updateTypingWifi() {
+        typingWifi.setActive(appForeground && phoneKeyboardRequested && phoneKeyboardVisible &&
+            !isInPictureInPictureMode && !isFinishing && !isDestroyed)
+    }
     private var phoneKeyboardVisible=false
     private var homeMiniReady=false
     private var homeMiniWidth=16
@@ -131,6 +136,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             if(visible!=phoneKeyboardVisible){
                 if(!visible&&phoneKeyboardVisible){phoneKeyboardRequested=false;keyboardGeneration++}
                 phoneKeyboardVisible=visible
+                updateTypingWifi()
                 applySystemBars()
             }
         }
@@ -252,6 +258,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 return !isAllowed(request.url.toString())
             }
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                phoneKeyboardRequested = false
+                keyboardGeneration++
+                updateTypingWifi()
                 volumeControlEnabled=false;
                 microphoneRequest?.deny();microphoneRequest=null;filesResult?.onReceiveValue(null);filesResult=null
                 stopLocalMedia();pendingPhoneAudio=null;PhoneAudioService.stop();pendingProjection = false; ScreenShareService.stopSharing(); shareReply = null
@@ -656,6 +665,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun hidePhoneKeyboard(){
         keyboardGeneration++
         phoneKeyboardRequested=false
+        updateTypingWifi()
         applySystemBars()
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(web.windowToken,0)
     }
@@ -663,6 +673,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun showPhoneKeyboard(){
         val generation=++keyboardGeneration
         phoneKeyboardRequested=true
+        updateTypingWifi()
         applySystemBars()
         web.requestFocus()
         var requested = false
@@ -741,6 +752,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     override fun onPictureInPictureModeChanged(active:Boolean,newConfig:android.content.res.Configuration){
         super.onPictureInPictureModeChanged(active,newConfig)
+        updateTypingWifi()
         miniWindowEvent(active)
     }
 
@@ -762,6 +774,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         pendingProjection = false; ScreenShareService.stopSharing(); ScreenShareService.events = null; shareReply = null
         web.stopLoading()
         web.destroy()
+        typingWifi.close()
         super.onDestroy()
     }
 
