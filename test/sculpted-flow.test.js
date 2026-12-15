@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const source=name=>fs.readFileSync(path.join(__dirname,'../public',name),'utf8');
 const tick=()=>new Promise(setImmediate);
 function fixture(t){
- const dom=new JSDOM('<div class="app"><section id="spatialHome"><div class="heroactions"><button data-dashboard-tile="file">Files</button></div></section></div><div id="rs"><div id="remoteSwipeDock"><button id="rsKeyboard">Keyboard</button></div><div id="screenTools"><details id="remoteOptions"><summary>Tools</summary></details></div></div><dialog id="filesDialog" class="pcrPage"><header class="filesHeader pcrPageHeader"><h2>Files</h2></header><div class="filesTabs"><button id="filesTab">Files</button><button id="filesClose">Close</button></div><section id="filesPane"><div id="filesDrop"></div><div id="filesList"></div></section></dialog>',{url:'https://pc.test',runScripts:'outside-only',pretendToBeVisual:true});
+ const dom=new JSDOM('<div class="app"><section id="spatialHome"><div class="heroactions"><button data-dashboard-tile="screen">Remote screen</button><button data-dashboard-tile="file">Files</button></div></section></div><div id="rs"><div id="remoteSwipeDock"><button id="rsKeyboard">Keyboard</button></div><div id="screenTools"><details id="remoteOptions"><summary>Tools</summary></details></div></div><dialog id="filesDialog" class="pcrPage"><header class="filesHeader pcrPageHeader"><h2>Files</h2></header><div class="filesTabs"><button id="filesTab">Files</button><button id="filesClose">Close</button></div><section id="filesPane"><div id="filesDrop"></div><div id="filesList"></div></section></dialog>',{url:'https://pc.test',runScripts:'outside-only',pretendToBeVisual:true});
  const w=dom.window,d=w.document,remote=d.getElementById('rs'),calls={keyboard:0,files:0,tools:0};t.after(()=>w.close());
  w.matchMedia=()=>({matches:false});w.PCRAuth={signedIn:true,role:'owner'};w.PCRCanAccess=()=>true;w.PCRPages={current:'rs',park(){},resume(){return false;}};
  w.PCRWorkspace={getTiles:()=>[]};w.rsTypeClose=()=>remote.classList.remove('typing');
@@ -59,4 +59,31 @@ test('Files defaults to newest added across files and folders and reorders incom
  entries=[...entries,{name:'Incoming.txt',label:'Incoming.txt',added:500,modified:10}];await fm.refresh();assert.deepEqual(order(),['Incoming.txt','Latest.txt','New folder','Fallback.txt','Old.txt']);assert.equal(selected.checked,true);
  fm.setView('icons');assert.deepEqual(order(),['Incoming.txt','Latest.txt','New folder','Fallback.txt','Old.txt']);
  fm.applyWorkspace({'files.sorting':{field:'name',descending:false}});assert.equal(fm.state.sort,'added','older synced defaults cannot undo newest-added ordering');
+});
+
+test('Home hosts the full printing view only for the main owner, retries offline and clears on sign-out',async t=>{
+ const {w,d}=fixture(t);
+ const card=d.querySelector('#ecHome .ecStart #printingAdmin'),page=d.querySelector('#printingAdminPage');
+ page.showModal=()=>{page.open=true;};
+ page.close=()=>{page.open=false;page.dispatchEvent(new w.Event('close'));};
+ assert.equal(card.hidden,true);
+ const auth=state=>{w.PCRAuth=state;w.dispatchEvent(new w.Event('pcr:auth'));};
+ auth({signedIn:true,role:'guest',mainAdmin:true});
+ assert.equal(card.hidden,true);
+ auth({signedIn:true,role:'owner',mainAdmin:true});
+ assert.equal(card.hidden,false);
+ let calls=0;
+ w.fetch=async(url,opts)=>{
+  assert.equal(url,'/smartprint/api');assert.equal(opts.headers['X-PCR'],'1');
+  assert.equal(JSON.parse(opts.body).cmd,'printingAdminView');
+  if(!calls++)return {status:503,ok:false};
+  return {status:200,ok:true,headers:{get:()=>'application/json'},json:async()=>({view:'akademia-admin',html:'<h1>Print activity</h1>'})};
+ };
+ card.querySelector('[data-print-section=wa]').click();await tick();
+ assert.ok(page.open);assert.match(page.textContent,/SmartPrint is offline/);
+ page.querySelector('[role=status] button').click();await tick();
+ const frame=page.querySelector('iframe');
+ assert.equal(frame.dataset.section,'wa');assert.match(frame.srcdoc,/Print activity/);
+ auth({signedIn:false});
+ assert.equal(card.hidden,true);assert.equal(page.open,false);assert.equal(page.querySelector('iframe'),null);
 });

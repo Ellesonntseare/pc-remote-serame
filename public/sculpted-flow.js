@@ -34,6 +34,69 @@
   const surface=document.createElement('section');surface.id='ecHome';surface.setAttribute('aria-label','Your connected workspace');
   surface.innerHTML='<div class="ecHomeIdentity"><div><span class="ecEyebrow">CONNECTED PC</span><h1 data-ec-name>Your PC</h1><p class="ecConnection" data-ec-connection data-state="checking"><i></i><span>Checking connection</span></p></div>'+action('power','Power','power','class="ecPower" aria-label="PC power controls"')+'</div><div class="ecWorkspaceSculpture"><div class="ecSculptureLines" aria-hidden="true"><svg viewBox="0 0 600 350" preserveAspectRatio="none"><path d="M-30 180C90 26 170 330 370 180S530 0 650 70M-30 200C90 46 170 350 370 200S530 20 650 90M-30 220C90 66 170 370 370 220S530 40 650 110"/></svg></div><span class="ecHomeChapter">01 / YOUR WORKSPACE</span><h2>One connection.<br><em>Every possibility.</em></h2><p class="ecHomeLead">Your PC. Right here.</p><button type="button" class="ecRemoteLaunch" data-ec-go="remote"><span>'+icon('screen')+'<span>Remote screen<small>Continue on your PC</small></span></span><b aria-hidden="true">'+icon('arrow')+'</b></button></div><div class="ecHomeDestinations">'+action('files','Files','file')+action('audio','Audio','audio')+action('controls','Controls','controls')+'</div><div class="ecHomeFoot"><span data-ec-route>Connected to your own PC</span><button type="button" data-ec-go="devices">Devices '+icon('arrow')+'</button></div>';
   home.prepend(surface);
+  // Printing is a first-class owner workspace. Keep documents and contacts off Home.
+  const printing=document.createElement('section');
+  printing.id='printingAdmin';printing.hidden=true;
+  printing.setAttribute('aria-label','Printing Admin');
+  const sections=[['printJobs','Print jobs'],['control','Printers'],['wa','WhatsApp'],['staffHeader','Staff'],['gmail','Email'],['stats','Server']];
+  printing.innerHTML='<button type="button" class="printEntry" data-print-section=""><span class="printIcon"><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round"><path d="M6 8V3h12v5M6 18H3V8h18v10h-3M6 14h12v7H6zM16 11h2"/></svg></span><span><small>AKADEMIA HIGH SCHOOL</small><strong>Printing Admin</strong></span><span class="printArrow" aria-hidden="true">'+icon('arrow')+'</span></button><div class="printLinks">'+sections.map(([id,label])=>'<button type="button" data-print-section="'+id+'">'+label+'</button>').join('')+'</div>';
+  const printPage=document.createElement('dialog');
+  printPage.id='printingAdminPage';
+  printPage.innerHTML='<header><button type="button" data-close>Back</button><h2>Akademia Printing Admin</h2></header><div class="printContent"><div role="status"><p></p><button type="button" class="nativePrimary" hidden>Try again</button></div></div>';
+  document.body.append(printPage);
+  const content=printPage.querySelector('.printContent'),status=content.querySelector('[role=status]'),retry=status.querySelector('button');
+  const owner=()=>window.PCRAuth?.signedIn&&window.PCRAuth.role==='owner'&&window.PCRAuth.mainAdmin===true;
+  let pending,frame;
+  function clearPrinting(){
+   pending?.abort();pending=null;
+   frame?.remove();frame=null;
+  }
+  async function openPrinting(section=''){
+   if(!owner())return;
+   clearPrinting();
+   if(!printPage.open)printPage.showModal();
+   status.hidden=false;retry.hidden=true;status.querySelector('p').textContent='Opening Akademia Printing Admin…';
+   const controller=pending=new AbortController();
+   const timeout=setTimeout(()=>controller.abort(),20000);
+   try{
+    // Load only SmartPrint's own fixed admin template via the owner-checked Hub proxy.
+    const r=await fetch('/smartprint/api',{method:'POST',credentials:'same-origin',redirect:'error',signal:controller.signal,
+      headers:{'Content-Type':'application/json','X-PCR':'1'},body:JSON.stringify({cmd:'printingAdminView'})});
+    if(r.status===401||r.status===403)throw Error('Sign in to Elleson Hub as the owner to manage printing.');
+    if(r.status===503)throw Error('SmartPrint is offline. On the Hub PC, double-click Start Akademia Printing on the desktop. Leave the window minimised, then tap Try again.');
+    if(!r.ok||!r.headers.get('content-type')?.startsWith('application/json'))throw Error();
+    const view=await r.json();
+    if(view.view!=='akademia-admin'||typeof view.html!=='string')throw Error('Update Akademia SmartPrint on this PC to open the admin page.');
+    if(controller!==pending||!printPage.open||!owner())return;
+    frame=document.createElement('iframe');frame.title='Akademia Printing Admin';
+    frame.dataset.section=section;
+    frame.srcdoc=view.html;
+    status.hidden=true;content.append(frame);
+   }catch(err){
+    if(controller!==pending||!printPage.open)return;
+    status.querySelector('p').textContent=err.name==='Error'&&err.message||'Could not load printing. Check the connection to the Hub PC and try again.';
+    retry.hidden=false;retry.onclick=()=>openPrinting(section);
+   }finally{clearTimeout(timeout);}
+  }
+  printPage.querySelector('[data-close]').onclick=()=>printPage.close();
+  printPage.addEventListener('close',()=>{if(!printPage.open)clearPrinting();});
+  printing.addEventListener('click',event=>{
+   const button=event.target.closest('button[data-print-section]');
+   if(button)openPrinting(button.dataset.printSection);
+  });
+  window.addEventListener('message',event=>{
+   if(frame&&event.source===frame.contentWindow&&event.origin===location.origin&&event.data==='akademia-session-ended'){
+    clearPrinting();if(printPage.open)printPage.close();
+   }
+  });
+  const params=new URLSearchParams(location.search);
+  let requested=params.get('section')==='printing'||params.get('project')==='smartprint';
+  function syncPrinting(){
+   printing.hidden=!owner();
+   if(printing.hidden){clearPrinting();if(printPage.open)printPage.close();return;}
+   if(requested){requested=false;queueMicrotask(()=>openPrinting());}
+  }
+  window.addEventListener('pcr:auth',syncPrinting);syncPrinting();
   const nav=document.createElement('nav');nav.id='ecNavigation';nav.className='ecNavigation';nav.setAttribute('aria-label','Main pages');
   nav.innerHTML='<svg class="ecNavSurface" viewBox="0 0 600 100" preserveAspectRatio="none" aria-hidden="true"><path d="M1 42C70 -9 104 15 170 27S270 47 330 29S490 12 599 35V99H1Z"/></svg><span class="ecNavCurrent" aria-hidden="true"></span>'+[['home','Home'],['remote','Remote'],['files','Files'],['controls','Tools'],['settings','Settings']].map(([id,label])=>action(id,label).replace(icon(id),mark(id))).join('');app.append(nav);
   const liquid=document.createElement('span');liquid.className='ecNavLiquid';liquid.innerHTML='<svg viewBox="0 0 120 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="ecLiquidOrange" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ff962f" stop-opacity=".82"/><stop offset=".5" stop-color="#f56622" stop-opacity=".5"/><stop offset="1" stop-color="#e74817" stop-opacity=".12"/></linearGradient></defs><path fill="url(#ecLiquidOrange)" d="M0 44C12 56 22 51 31 34C41 12 53 4 65 11C83 20 83 51 101 48C110 46 115 40 120 44V100H0Z"/><path class="ecNavCrest" d="M0 44C12 56 22 51 31 34C41 12 53 4 65 11C83 20 83 51 101 48C110 46 115 40 120 44"/></svg>';
@@ -205,6 +268,7 @@
     <button class="ecPC"><img src="/aurora.webp" alt=""><span class="ecLine"><span><strong>Your PC</strong><small><i></i><span>Checking connection</span></small></span>${mark('arrow')}</span></button>
     <button class="ecDevice ecLine" data-ec-go="devices">${mark('devices')}<span>Continue on another device</span>${mark('arrow')}</button>
     <section class="ecRecent"><h2>Recent activity</h2><div></div></section>`;
+  start.querySelector('.ecDevice').after(printing);
   surface.prepend(start);
   const pc=start.querySelector('.ecPC');
   pc.onclick=()=>navigate('remote');

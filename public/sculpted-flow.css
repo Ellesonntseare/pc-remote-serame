@@ -146,3 +146,28 @@ html[data-appearance=light].ecFlow :is(.ecNavLiquid,.ecNavRipple){display:none}
 .ecFlow #rs #remoteSwipeDock[data-size-custom=true] .remoteSwipeSurfaces{height:var(--ec-pad-height,155px)!important;min-height:60px!important;max-height:50dvh!important;flex:none!important}
 .ecFlow #rs.workspaceSplit:not(.phoneRemoteLayout):not(.screenClean):not(.typing):has(#remoteSwipeDock[data-size-custom=true]){display:flex!important;flex-direction:column!important;grid-template-columns:none!important;padding-right:8px!important}
 .ecFlow #rs.workspaceSplit:not(.phoneRemoteLayout):not(.screenClean):not(.typing):has(#remoteSwipeDock[data-size-custom=true])>#rsv{width:100%!important;min-height:0!important;flex:1 1 auto!important}
+
+/* Printing Admin is independent of the Projects and Tools menus. */
+#ecHome #printingAdmin[hidden]{display:none!important}
+#ecHome #printingAdmin{margin:18px 0 0;padding:16px 18px;border:1px solid #365463;border-radius:24px;background:linear-gradient(118deg,#132c38,#0c1624);color:#f9fcff;box-shadow:0 10px 20px #0001}
+#printingAdmin button{width:100%;font:inherit;text-align:left;padding:0;border:0;background:none;box-shadow:none;cursor:pointer;color:inherit;display:flex;text-decoration:none;align-items:center;min-width:0;touch-action:manipulation}
+#printingAdmin button:focus-visible{outline:2px solid #77fce4;outline-offset:3px}
+#printingAdmin .printEntry{gap:14px;min-height:48px}
+#printingAdmin .printIcon,#printingAdmin .printArrow{display:grid;place-items:center;border-radius:15px;width:46px;height:46px;flex-shrink:0;background:#77fce4;color:#082632}
+#printingAdmin .printArrow{margin-left:auto;background:transparent;color:#77fce4;width:28px}
+#printingAdmin .printEntry svg{width:25px;height:25px}
+#printingAdmin strong{display:block;font-size:22px;font-weight:550;line-height:1.25;letter-spacing:-.5px}
+#printingAdmin small{display:block;font-size:10px;letter-spacing:1.3px;font-weight:600;color:#83e5d8;margin-bottom:3px}
+#printingAdmin .printLinks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:13px}
+#printingAdmin .printLinks button{justify-content:center;font-size:14px;line-height:1.35;min-height:44px;border-radius:12px;background:#ffffff0c;border:1px solid #ffffff13}
+#printingAdmin .printLinks button:hover,#printingAdmin .printLinks button:active{background:#ffffff22}
+@media(max-width:730px){#ecHome #printingAdmin{padding:14px;margin-top:14px}#printingAdmin .printLinks{grid-template-columns:repeat(3,minmax(0,1fr))}#printingAdmin .printLinks button{font-size:13px}#printingAdmin .printEntry{gap:10px}}
+
+.ecFlow dialog#printingAdminPage[open]{display:flex!important;flex-direction:column;inset:0!important;margin:0!important;max-width:none!important;max-height:none!important;width:100%!important;height:100%!important;overflow:hidden!important;padding:env(safe-area-inset-top) 0 calc(75px + env(safe-area-inset-bottom))!important;border:none;border-radius:0!important;box-sizing:border-box}
+#printingAdminPage .pcrPageHeader{position:static!important;flex:none;margin:0!important;padding:8px 14px!important;display:flex!important;gap:12px;align-items:center}
+#printingAdminPage .pcrPageHeader h2{margin:0;font-size:clamp(17px,4vw,23px)!important;line-height:1.2}
+#printingAdminPage .printContent{flex:1;min-height:0;overflow:hidden}
+#printingAdminPage iframe{display:block;width:100%;height:100%;border:0;background:#eff3fa}
+#printingAdminPage [role=status]{text-align:center;margin:12vh auto 0;padding:20px;max-width:460px}
+#printingAdminPage [hidden]{display:none!important}
+#printingAdminPage [role=status] button{margin:8px auto;padding:12px 22px;border-radius:12px}
