@@ -551,6 +551,11 @@ function createApp(options={}) {
     const viaTunnel = isTunnelRequest(req);req.pcrTunnel=viaTunnel;
     const allowed = allowedRequest(req);
     if(!allowed)return respond(res,403,{error:tunnelHostname?'Tunnel host only':'Local network only. For hub.teamtrader.co.za, run start-cloudflare.bat on the Windows host and restart Cloudflare Tunnel.'});
+    // Stillwood uses separate game-only sessions and its own strict origin list.
+    if (viaTunnel && /^\/stillwood\/v1\/(status|login|create|read|save|logout)$/.test(req.url)) {
+      try { return await require('./stillwood-service.cjs').serve(req,res); }
+      catch { return respond(res,503,{error:'Stillwood sync temporarily unavailable.'}); }
+    }
     if(req.headers.origin){try{const origin=new URL(req.headers.origin);if(origin.host!==req.headers.host)return respond(res,403,{error:'Cross-origin request rejected'});}catch{return respond(res,403,{error:'Invalid origin'});}}
     let pathname;
     try{pathname=new URL(req.url,'http://localhost').pathname;}catch{return respond(res,400,{error:'Bad URL'});}
