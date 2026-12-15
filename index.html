@@ -467,7 +467,7 @@ async function rsRun(){
     for(;;){
       const{done,value}=await rd.read();if(done||rs.ab!==ab||!rs.on)break;
       packets.feed(value,(t,p)=>{
-        if(t===1){rs.m=JSON.parse(new TextDecoder().decode(p));window.PCRScreenTools?.metadata();window.PCRInputTransport?.start();rsScheduleLive();}
+        if(t===1){rs.m=JSON.parse(new TextDecoder().decode(p));window.PCRScreenTools?.metadata();window.PCRInputTransport?.start();window.PCRTypingControls?.screenReady();rsScheduleLive();}
         else if(t===3)frameId=JSON.parse(new TextDecoder().decode(p)).id;
         else if(t===4){
           const status=JSON.parse(new TextDecoder().decode(p));

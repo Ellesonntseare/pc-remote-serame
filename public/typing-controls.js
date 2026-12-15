@@ -7,27 +7,104 @@
   input.setAttribute('aria-label','Type directly on your PC');
   for(const child of panel.children)if(child!==input)child.hidden=true;
   let serial=0,checking=false,pointerCheck=null,dispatchingTap=false,lastField=null,phoneSelection=null;
-  const badge=document.createElement('span');badge.id='remoteTypingState';badge.className='remoteTypingState';badge.setAttribute('role','status');document.querySelector('.screenConnectionGroup')?.append(badge);
+  let away=false,pendingResume=null;
+  const select=document.createElement('button'),notice=document.createElement('span');
+  select.type='button';select.id='selectRemoteText';select.textContent='Select all';
+  select.setAttribute('aria-label','Select all text typed on this phone');
+  notice.id='remoteResumeNotice';notice.setAttribute('role','status');
+  panel.append(select,notice);
+  select.addEventListener('mousedown',event=>event.preventDefault());
+  select.addEventListener('click',()=>{
+   if(!open()||!permitted()||!input.value)return;
+   focusKeyboard();input.setSelectionRange(0,input.value.length);
+  });
+  function showEditor(visible){
+   if(panel.classList.contains('resumeText')===visible)return;
+   panel.classList.toggle('resumeText',visible);
+   window.PCRRemoteLayout?.schedule();
+  }
+  const badge=document.createElement('span');badge.id='remoteTypingState';badge.className='remoteTypingState';badge.setAttribute('role','status');
+  const selectPC=document.createElement('button');
+  selectPC.type='button';selectPC.id='selectPCText';selectPC.dataset.remoteKey='select-all';
+  selectPC.textContent='Select all on PC';selectPC.hidden=true;
+  selectPC.addEventListener('mousedown',event=>event.preventDefault());
+  selectPC.addEventListener('click',()=>{
+   if(!open()||!connected()||!permitted()||checking||live.paused||composing||document.hidden)return;
+   // An explicit Windows selection also starts a new local baseline. The next
+   // edit replaces that selection without backspacing through earlier text.
+   void rsQueueRemoteCommand('combo 17,65');
+   phoneSelection=null;showEditor(false);focusKeyboard();
+  });
+  document.querySelector('.screenConnectionGroup')?.append(badge,selectPC);
   const permitted=()=> (!window.PCRCanAccess||window.PCRCanAccess('control'))&&(!window.PCRHoldControl||window.PCRHoldControl.can('pc'));
-  const connected=()=>rs.on&&!!rs.m&&!screen.classList.contains('hide');
+  const connected=()=>rs.on&&!!rs.m&&!screen.classList.contains('hide')&&screen.dataset.pcrParked!=='true';
   const open=()=>!panel.classList.contains('hide')&&!input.readOnly;
   function updateState(){
    const active=open()&&connected()&&permitted()&&!live.paused;
    const state=checking?'waiting':active?'active':'paused';
+   const message=!open()||active?'':checking?'Checking the PC field…':
+    !connected()?'Connecting to PC…':'Typing paused. Tap the original text field on the PC screen.';
+   if(notice.textContent!==message){notice.textContent=message;window.PCRRemoteLayout?.schedule();}
    if(badge.dataset.state===state)return;
    badge.dataset.state=state;
-   badge.textContent=checking?'Checking field':active?'Typing on PC':'';
-   badge.hidden=!checking&&!active;
+   badge.textContent=checking?'Checking field':'';
+   badge.hidden=!checking;
+   selectPC.hidden=state!=='active';
   }
   function focusKeyboard(){if(!open())return;if(document.activeElement!==input)input.focus({preventScroll:true});window.PCRDeviceInput?.focusKeyboard?.(input);updateState();}
   function coordinates(point){const box=window.PCRScreenTools?.imageBox?.()||window.box?.();if(!box||![box.x,box.y,box.w,box.h].every(Number.isFinite)||box.w<=0||box.h<=0||point.x<box.x||point.x>box.x+box.w||point.y<box.y||point.y>box.y+box.h)return null;return{x:Math.round((point.x-box.x)/box.w*(rs.m.w-1)),y:Math.round((point.y-box.y)/box.h*(rs.m.h-1))};}
-  function cancelTap(){clearTimeout(pointerCheck);pointerCheck=null;serial++;if(checking){checking=false;updateState();}}
+  function cancelTap(){clearTimeout(pointerCheck);pointerCheck=null;serial++;pendingResume=null;if(checking){checking=false;updateState();}}
   function saveDraft(text){if(text&&text!==live.sent)window.PCRAccountWorkspace?.set('drafts.compose',text);}
+  function remembered(){return !!input.value&&input.value===live.sent&&!typeBusy&&!composing&&!live.keys.length;}
+  function field(result,point){
+   return result?.editable===true&&/^[a-f0-9]{32}$/.test(result.fieldId||'')?{id:result.fieldId,point}:null;
+  }
+  function sameField(result){return !!lastField&&result?.editable===true&&result.fieldId===lastField.id;}
+  async function rememberManualField(){
+   if(!connected()||!open()||document.hidden||!permitted()||lastField||live.paused||input.value)return;
+   const metadata=rs.m,generation=live.generation;
+   try{
+    const result=await typingRequest(['focuscurrent']);
+    if(!lastField&&connected()&&open()&&permitted()&&!document.hidden&&metadata===rs.m&&generation===live.generation)
+     lastField=field(result,null);
+   }catch{} // Direct typing can still work in applications without a field ID.
+  }
+  // The Keyboard shortcut can run before the first screen packet. A focus
+  // query never clicks, sends old text or advances the Windows caret.
+  function resumeKeyboard(){
+   if(!open()||!permitted()||document.hidden||!lastField||!remembered()||checking)return;
+   pendingResume={field:lastField,generation:live.generation,baseline:live.sent};
+   screenReady();
+  }
+  async function verifyResume(){
+   const resume=pendingResume,metadata=rs.m,point=resume.field.point;
+   checking=true;updateState();
+   let result;
+   try{result=await typingRequest([point?'focus '+point.x+' '+point.y:'focuscurrent']);}
+   catch{} // Keep the text selectable if Windows cannot verify the field.
+   if(pendingResume!==resume)return;
+   pendingResume=null;checking=false;
+   if(resume.field===lastField&&sameField(result)&&metadata===rs.m&&resume.generation===live.generation&&
+      open()&&connected()&&permitted()&&!document.hidden&&live.sent===resume.baseline){
+    live.paused=false;away=false;rsTypeStatus('Typing on PC');
+    // Phone input may arrive while the screen connects. Only changes made
+    // since this specific, acknowledged snapshot can be sent after verification.
+    if(input.value!==resume.baseline)rsScheduleLive();
+   }
+   updateState();
+  }
+  function screenReady(){
+   if(pendingResume){
+    if(!checking&&connected()&&open()&&permitted()&&!document.hidden)void verifyResume();
+   }
+   else if(open()&&!lastField)void rememberManualField();
+   updateState();
+  }
   function beginTyping(result,position,resuming){
    if(!resuming){saveDraft(input.value);rsResetTypingContext(false);}
-   liveTyping=true;live.paused=false;
-   if(/^[a-f0-9]{32}$/.test(result.fieldId||''))lastField={id:result.fieldId,bounds:result.fieldBounds};
-   window.rsKb();if(position)window.PCRScreenTools?.focusPoint?.(position);else if(result.fieldBounds){const b=result.fieldBounds;window.PCRScreenTools?.focusPoint?.({x:b.x+b.width/2,y:b.y+b.height/2});}
+   liveTyping=true;live.paused=false;away=false;pendingResume=null;
+   lastField=field(result,position);
+   window.rsKb({fieldChecked:true});if(position)window.PCRScreenTools?.focusPoint?.(position);else if(result.fieldBounds){const b=result.fieldBounds;window.PCRScreenTools?.focusPoint?.({x:b.x+b.width/2,y:b.y+b.height/2});}
    rsTypeStatus('Typing on PC');updateState();
   }
   async function tap(point,alreadyClicked=false){
@@ -36,8 +113,15 @@
    const metadata=rs.m,current=++serial,command=position?'focus '+position.x+' '+position.y:'focuscurrent';
    checking=true;updateState();
    // Reopening the same field preserves the phone IME baseline and selection.
-   if(!open()&&lastField&&liveTyping&&input.value&&input.value===live.sent){
-    try{const focused=await typingRequest([command]);if(current!==serial||!connected()||rs.m!==metadata)return false;if(permitted()&&focused?.editable===true&&focused.fieldId===lastField.id){checking=false;beginTyping(focused,position,true);return true;}}catch{if(current===serial){checking=false;updateState();}return false;}
+   if(!alreadyClicked&&!open()&&lastField&&liveTyping&&remembered()){
+    const generation=live.generation;
+    let focused;
+    try{focused=await typingRequest([command]);}catch{if(current===serial){checking=false;updateState();}return false;}
+    if(current!==serial)return false;
+    if(!connected()||document.hidden||!permitted()||rs.m!==metadata||generation!==live.generation||!remembered()){
+     checking=false;updateState();return false;
+    }
+    if(sameField(focused)){checking=false;beginTyping(focused,position,true);return true;}
    }
    window.PCRPointerSafety?.release?.();
    if(!alreadyClicked&&position){dispatchingTap=true;try{qc('abs '+position.x+' '+position.y);qc('click l');}finally{dispatchingTap=false;}}
@@ -61,15 +145,55 @@
    if(window.matchMedia?.('(any-pointer: fine)').matches){document.getElementById('rsc')?.focus({preventScroll:true});return;}
    clearTimeout(pointerCheck);pointerCheck=setTimeout(()=>{pointerCheck=null;void tap(null,true);},100);}
   const nativeKb=window.rsKb,nativeClose=window.rsTypeClose;
-  if(typeof nativeClose==='function')window.rsTypeClose=function(...args){if(open())phoneSelection={value:input.value,start:input.selectionStart,end:input.selectionEnd,direction:input.selectionDirection};return nativeClose.apply(this,args);};
-  if(typeof nativeKb==='function')window.rsKb=function(...args){if(!permitted())return;liveTyping=true;const result=nativeKb.apply(this,args);focusKeyboard();if(phoneSelection?.value===input.value)input.setSelectionRange(phoneSelection.start,phoneSelection.end,phoneSelection.direction);return result;};
-  input.addEventListener('beforeinput',cancelTap);input.addEventListener('compositionstart',cancelTap);
-  window.addEventListener('pcr:typing-reset',()=>{lastField=null;phoneSelection=null;});
-  window.addEventListener('pcr:page',event=>{if(event.detail?.id!=='rs')cancelTap();});
-  window.addEventListener('pcr:auth',()=>{cancelTap();if(!window.PCRAuth?.signedIn){lastField=null;phoneSelection=null;}});window.addEventListener('pcr:hold-release',cancelTap);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelTap();});
+  if(typeof nativeClose==='function')window.rsTypeClose=function(...args){
+   if(open()){
+    cancelTap();
+    phoneSelection={value:input.value,start:input.selectionStart,end:input.selectionEnd,direction:input.selectionDirection};
+   }
+   return nativeClose.apply(this,args);
+  };
+  if(typeof nativeKb==='function')window.rsKb=function(...args){
+   if(!permitted())return;
+   const reopening=!open(),verify=reopening&&!!input.value&&(away||live.paused);
+   if(reopening){
+    cancelTap();
+    showEditor(!!input.value);
+    if(verify&&remembered())live.paused=true;
+    if(!input.value&&!live.sent&&!typeBusy&&!live.keys.length){live.paused=false;away=false;}
+   }
+   liveTyping=true;
+   const result=nativeKb.apply(this,args);focusKeyboard();
+   if(reopening&&phoneSelection?.value===input.value)input.setSelectionRange(phoneSelection.start,phoneSelection.end,phoneSelection.direction);
+   if(verify&&live.paused)void resumeKeyboard();
+   else if(reopening&&!args[0]?.fieldChecked)void rememberManualField();
+   return result;
+  };
+  input.addEventListener('beforeinput',event=>{
+   if(pendingResume)return;
+   if(live.paused&&panel.classList.contains('resumeText')){event.preventDefault();return;}
+   cancelTap();
+  });
+  input.addEventListener('compositionstart',()=>{if(!pendingResume)cancelTap();});
+  window.addEventListener('pcr:typing-reset',()=>{
+   if(pendingResume)cancelTap();
+   lastField=null;phoneSelection=null;away=false;showEditor(false);
+  });
+  function leave(){cancelTap();away=true;}
+  window.addEventListener('pcr:page',event=>{if(event.detail?.id!=='rs')leave();});
+  window.addEventListener('pcr:auth',()=>{
+   cancelTap();
+   if(!window.PCRAuth?.signedIn){
+    if(open())window.rsTypeClose();
+    rsResetTypingContext(false);
+   }
+  });
+  window.addEventListener('pcr:hold-release',cancelTap);
+  document.addEventListener('visibilitychange',()=>{
+   if(document.hidden)leave();
+   else if(open()&&live.paused&&input.value){showEditor(true);void resumeKeyboard();}
+  });
   new MutationObserver(updateState).observe(panel,{attributes:true,attributeFilter:['class']});
-  window.PCRTypingControls={tap,afterPointer,updateState,get choosing(){return false;}};updateState();
+  window.PCRTypingControls={tap,afterPointer,updateState,screenReady,get choosing(){return false;}};updateState();
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
 })();

@@ -43,6 +43,42 @@ test('Sculpted Flow changes environments without closing live capture, audio or 
  w.rsKb();w.PCRScreenTools.focusPoint({x:1000,y:700});await new Promise(r=>setTimeout(r,40));w.visualViewport.height=430;w.visualViewport.dispatchEvent(new w.Event('resize'));await new Promise(r=>setTimeout(r,40));assert.equal(w.PCRScreenTools.zoom,1.75,'the keyboard cannot override intentional zoom');w.rsTypeClose();assert.equal(w.PCRScreenTools.zoom,1.75);
  w.EllesonFlow.navigate('files');await until(()=>w.PCRPages.current==='filesDialog');w.eval('showPair()');await until(()=>!w.PCRAuth.signedIn);assert.equal(w.eval('rs.on'),0);assert.equal(d.querySelectorAll('[data-pcr-parked=true]').length,0);assert.equal(d.querySelector('.ecNavigation').hidden,true);
 });
+test('Remote Screen keeps selectable text through Home and a full close without typing it twice',async t=>{
+ const f=await fixture(t),w=await f.page({phone:true}),d=w.document;
+ await login(w,'serame');await until(()=>w.PCRAuth?.signedIn&&w.EllesonFlow);
+ const requests=[];
+ w.testInput=async commands=>{
+  requests.push(Array.from(commands));
+  return {editable:true,fieldId:'a'.repeat(32),ok:true,status:200,delivered:true};
+ };
+ w.eval('rsRun=function(){rs.m={w:1920,h:1080};PCRTypingControls.screenReady();};typingRequest=testInput;$("screenBtn").classList.remove("hide");');
+ w.rsOpen();await until(()=>w.PCRPages.current==='rs');
+ const input=d.getElementById('typeText'),panel=d.getElementById('typePanel');
+ w.rsKb();await until(()=>requests.length===1);
+ input.value='hello 007';input.dispatchEvent(new w.Event('input'));
+ await until(()=>w.eval('live.sent')==='hello 007');
+ input.setSelectionRange(6,9,'backward');
+ w.EllesonFlow.navigate('home');await until(()=>w.PCRPages.current==='home');
+ w.EllesonFlow.navigate('remote');await until(()=>w.PCRPages.current==='rs');
+ assert.equal(input.readOnly,true);
+ w.rsKb();await until(()=>!w.eval('live.paused'));
+ assert.equal(panel.classList.contains('resumeText'),true);
+ assert.deepEqual([input.selectionStart,input.selectionEnd,input.selectionDirection],[6,9,'backward']);
+ w.rsClose();await until(()=>w.PCRPages.current!=='rs');
+ w.rsOpen();await until(()=>w.PCRPages.current==='rs');
+ w.rsKb();await until(()=>!w.eval('live.paused'));
+ assert.equal(input.value,'hello 007');
+ d.getElementById('selectRemoteText').click();
+ assert.deepEqual([input.selectionStart,input.selectionEnd],[0,9]);
+ assert.equal(requests.filter(commands=>commands[0].startsWith('edit ')).length,1);
+ input.setRangeText('updated',0,9,'end');input.dispatchEvent(new w.Event('input'));
+ await until(()=>w.eval('live.sent')==='updated');
+ assert.deepEqual(JSON.parse(Buffer.from(requests.at(-1)[0].slice(5),'base64').toString()),{remove:9,text:'updated'});
+ d.getElementById('selectPCText').click();
+ await until(()=>requests.at(-1)[0]==='combo 17,65'&&!w.eval('typeBusy'));
+ assert.equal(input.value,'');assert.equal(w.eval('live.sent'),'');
+});
+
 test('dashboard keyboard opens the remote editor directly and common keys stay within reach',async t=>{
   const f=await fixture(t),window=await f.page({phone:true}),doc=window.document;
   await login(window,'serame');await until(()=>window.PCRAuth?.signedIn);

@@ -71,3 +71,88 @@ test('an ordered stream checks focus immediately after the click without opening
   f.requests[0].resolve({editable:true});await tap;
   assert.equal(f.input.readOnly,false);
 });
+
+async function leaveAfterTyping(t){
+ const f=fixture(t),w=f.window;
+ const field={editable:true,fieldId:'a'.repeat(32)};
+ w.PCRInputTransport={isOpen:true};
+ const opening=w.PCRTypingControls.tap({x:100,y:75});
+ f.requests[0].resolve(field);await opening;
+ f.input.value=w.live.sent='one 007';f.input.setSelectionRange(4,7,'backward');
+ w.rsTypeClose();
+ w.dispatchEvent(new w.CustomEvent('pcr:page',{detail:{id:'home'}}));
+ w.rsPauseLive('Screen closed');
+ w.dispatchEvent(new w.CustomEvent('pcr:page',{detail:{id:'rs'}}));
+ return {...f,w,field};
+}
+
+test('returning by Keyboard waits for screen metadata and checks the old field before enabling edits',async t=>{
+ const {w,input,doc,panel,requests,clicks,scheduled,field}=await leaveAfterTyping(t);
+ w.rs.m=null;w.rsKb();
+ assert.equal(requests.length,1);assert.equal(w.live.paused,true);
+ assert.ok(panel.classList.contains('resumeText'));
+ assert.deepEqual([input.selectionStart,input.selectionEnd,input.selectionDirection],[4,7,'backward']);
+ w.rs.m={w:1920,h:1080};w.PCRTypingControls.screenReady();
+ assert.deepEqual(requests[1].commands,['focus 864 593']);
+ requests[1].resolve(field);await new Promise(setImmediate);
+ assert.equal(w.live.paused,false);
+ doc.getElementById('selectRemoteText').click();
+ assert.deepEqual([input.selectionStart,input.selectionEnd],[0,7]);
+ assert.equal(input.value,'one 007');assert.equal(w.live.sent,input.value);
+ assert.equal(clicks.length,2);assert.deepEqual(scheduled,[]);
+});
+
+test('fast typing during reconnect is held until the original PC field confirms',async t=>{
+ const {w,input,requests,scheduled,field}=await leaveAfterTyping(t);
+ w.rs.m=null;w.rsKb();
+ assert.equal(input.dispatchEvent(new w.Event('beforeinput',{cancelable:true})),true);
+ input.value='one 008';w.rsScheduleLive();
+ w.rs.m={w:1920,h:1080};w.PCRTypingControls.screenReady();
+ assert.deepEqual(scheduled,[]);
+ requests[1].resolve(field);await new Promise(setImmediate);
+ assert.deepEqual(scheduled,['one 008']);assert.equal(w.live.sent,'one 007');
+});
+
+test('typing during a failed field check is never applied to another field',async t=>{
+ const {w,input,requests,scheduled,field}=await leaveAfterTyping(t);
+ w.rsKb();input.value='changed in the meantime';w.rsScheduleLive();
+ requests[1].resolve({...field,fieldId:'b'.repeat(32)});await new Promise(setImmediate);
+ assert.equal(input.value,'changed in the meantime');assert.equal(w.live.paused,true);
+ assert.deepEqual(scheduled,[]);
+});
+
+test('different field, stale replies and lost permission never activate the old edit buffer',async t=>{
+ const {w,field,input,requests,deny,scheduled,doc}=await leaveAfterTyping(t);
+ w.rsKb();requests[1].resolve({...field,fieldId:'b'.repeat(32)});await new Promise(setImmediate);
+ assert.equal(w.live.paused,true);assert.equal(input.value,'one 007');
+ doc.getElementById('selectRemoteText').click();assert.equal(input.selectionEnd,7);
+ assert.equal(input.dispatchEvent(new w.Event('beforeinput',{cancelable:true})),false);
+ w.rsTypeClose();w.rsKb();w.rsTypeClose();
+ requests[2].resolve(field);await new Promise(setImmediate);
+ assert.equal(input.readOnly,true);assert.equal(w.live.paused,true);
+ w.rsKb();deny();requests[3].resolve(field);await new Promise(setImmediate);
+ assert.equal(w.live.paused,true);assert.deepEqual(scheduled,[]);
+});
+
+test('a backgrounded editor checks focus after reconnect, and sign-out drops the text',async t=>{
+ const {w,field,doc,input,requests}=await leaveAfterTyping(t);
+ w.rsKb();requests[1].resolve(field);await new Promise(setImmediate);
+ Object.defineProperty(doc,'hidden',{configurable:true,value:true});
+ w.rs.m=null;w.rsPauseLive('Screen paused');doc.dispatchEvent(new w.Event('visibilitychange'));
+ Object.defineProperty(doc,'hidden',{configurable:true,value:false});
+ doc.dispatchEvent(new w.Event('visibilitychange'));
+ w.rs.m={w:1920,h:1080};w.PCRTypingControls.screenReady();
+ requests[2].resolve(field);await new Promise(setImmediate);
+ assert.equal(w.live.paused,false);assert.equal(input.value,'one 007');
+ w.PCRAuth={signedIn:false};w.dispatchEvent(new w.Event('pcr:auth'));
+ assert.equal(input.readOnly,true);assert.equal(input.value,'');assert.equal(w.live.sent,'');
+});
+
+test('an unacknowledged edit stays selectable without resending or treating it as confirmed',async t=>{
+ const {w,input,requests,scheduled,doc}=await leaveAfterTyping(t);
+ input.value+=' pending';w.rsKb();
+ assert.equal(requests.length,1);assert.equal(w.live.paused,true);
+ doc.getElementById('selectRemoteText').click();
+ assert.deepEqual([input.selectionStart,input.selectionEnd],[0,15]);
+ assert.equal(w.live.sent,'one 007');assert.deepEqual(scheduled,[]);
+});
