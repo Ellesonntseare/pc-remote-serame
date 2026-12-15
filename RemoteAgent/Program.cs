@@ -28,6 +28,13 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if(args.Length==1&&args[0]=="--field-editor")
+        {
+            Native.SetProcessDPIAware();
+            var editor=new Thread(FieldEditor.Run);
+            editor.SetApartmentState(ApartmentState.MTA);
+            editor.Start();editor.Join();return;
+        }
         if(args.Length==1&&args[0]=="--monitors")
         {
             Native.SetProcessDPIAware();

@@ -58,15 +58,22 @@ internal static class FieldFocus
         return result.Task.Wait(350) ? result.Task.Result : caret;
     }
 
+    internal static string Identity(AutomationElement element)
+    {
+        var runtime=element.GetRuntimeId();
+        if(runtime.Length==0)throw new InvalidOperationException();
+        string identity=element.Current.ProcessId+":"+string.Join(",",runtime);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(identity))).ToLowerInvariant()[..32];
+    }
+
     private static FocusInfo Describe(bool? editable,AutomationElement element)
     {
         if(editable!=true)return new(editable);
         try
         {
-            var bounds=element.Current.BoundingRectangle;var runtime=element.GetRuntimeId();
-            if(bounds.IsEmpty||runtime.Length==0)return new(true);
-            string identity=element.Current.ProcessId+":"+string.Join(",",runtime);
-            string id=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(identity))).ToLowerInvariant()[..32];
+            var bounds=element.Current.BoundingRectangle;
+            if(bounds.IsEmpty)return new(true);
+            string id=Identity(element);
             return new(true,id,new((int)Math.Floor(bounds.Left),(int)Math.Floor(bounds.Top),(int)Math.Ceiling(bounds.Width),(int)Math.Ceiling(bounds.Height)));
         }
         catch{return new(true);}

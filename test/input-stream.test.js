@@ -89,6 +89,30 @@ async function fixture(options={}){
   };
 }
 
+test('PC text editing is scoped to an active owner stream and never broadcasts the field',async t=>{
+  const calls=[],revision='b'.repeat(64),fieldId='a'.repeat(32);
+  const f=await fixture({fieldEditor:async payload=>{
+    calls.push(payload);
+    if(payload.action==='read')return {ok:true,text:'Existing text',scope:'field',revision,internal:'private'};
+    return payload.revision===revision?{ok:true}:{ok:false,error:'PC text changed'};
+  }});
+  t.after(()=>f.close());
+  const edit=body=>request(f.port,'/api/field-editor','POST',body,{Cookie:f.cookie});
+  const read={fieldId,action:'read'};
+  assert.equal((await edit(read)).status,409);
+  const {metadata}=await f.openScreen();read.streamId=metadata.streamId;
+  assert.equal((await edit({...read,streamId:'other'})).status,409);
+  assert.equal((await edit({...read,fieldId:'invalid'})).status,400);
+  assert.equal((await edit({...read,action:'apply',revision,text:'x'.repeat(16001)})).status,400);
+  assert.equal(calls.length,0);
+  const opened=await edit(read);
+  assert.deepEqual(opened.body,{ok:true,text:'Existing text',scope:'field',revision});
+  assert.equal((await edit({...read,action:'apply',revision:'0'.repeat(64),text:'new'})).status,409);
+  assert.equal((await edit({...read,action:'apply',revision,text:'new'})).status,200);
+  assert.deepEqual(calls[2],{action:'apply',fieldId,revision,text:'new'});
+  assert.equal(f.written.some(line=>line.includes('Existing text')),false);
+});
+
 test('selected-app input requires an authenticated owner and the request header',async t=>{
  const calls=[],f=await fixture({nativeFeatures:{controlApp:async(id,body)=>{calls.push({id,body});return{ok:true};},close(){}}});t.after(()=>f.close());const body={id:'a'.repeat(24),action:'tap',x:.5,y:.5};
  assert.equal((await request(f.port,'/api/apps/control','POST',body)).status,401);

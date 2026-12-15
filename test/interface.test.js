@@ -77,6 +77,22 @@ test('Remote Screen keeps selectable text through Home and a full close without 
  d.getElementById('selectPCText').click();
  await until(()=>requests.at(-1)[0]==='combo 17,65'&&!w.eval('typeBusy'));
  assert.equal(input.value,'');assert.equal(w.eval('live.sent'),'');
+ // A desktop field can contain text even when the Hub typing buffer is empty.
+ const edits=[],api=w.api;
+ w.api=async (path,options)=>{
+  if(path!=='/api/field-editor')return api(path,options);
+  edits.push(JSON.parse(options.body));
+  return {ok:true,scope:'field',text:'Original document',revision:'b'.repeat(64)};
+ };
+ const edit=d.querySelector('#pcEditTools button'),editor=d.getElementById('pcFieldEditor');
+ assert.equal(edit.hidden,false);edit.click();
+ const draft=editor.querySelector('textarea');
+ await until(()=>editor.open&&draft.value==='Original document');
+ draft.setRangeText('Updated',0,8);draft.dispatchEvent(new w.Event('input'));
+ assert.equal(edits.length,1);assert.equal(input.value,'');
+ editor.querySelector('[data-apply]').click();
+ await until(()=>!editor.open);
+ assert.equal(edits[1].text,'Updated document');assert.equal(draft.value,'');
 });
 
 test('dashboard keyboard opens the remote editor directly and common keys stay within reach',async t=>{

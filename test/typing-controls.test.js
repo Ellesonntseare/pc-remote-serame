@@ -156,3 +156,51 @@ test('an unacknowledged edit stays selectable without resending or treating it a
  assert.deepEqual([input.selectionStart,input.selectionEnd],[0,15]);
  assert.equal(w.live.sent,'one 007');assert.deepEqual(scheduled,[]);
 });
+
+async function existingField(t){
+ const f=fixture(t),w=f.window,dialog=f.doc.getElementById('pcFieldEditor'),calls=[];
+ w.PCRAuth={signedIn:true,mainAdmin:true};w.PCRInputTransport={isOpen:true};w.rs.m.streamId='session';
+ dialog.showModal=()=>{dialog.open=true;};dialog.close=()=>{dialog.open=false;};
+ w.api=async(path,options)=>{
+  assert.equal(path,'/api/field-editor');
+  const body=JSON.parse(options.body);calls.push(body);
+  return body.action==='read'?{ok:true,scope:'field',text:'Made outside Hub',revision:'b'.repeat(64)}:{ok:true};
+ };
+ const tap=w.PCRTypingControls.tap({x:100,y:75});
+ f.requests[0].resolve({editable:true,fieldId:'a'.repeat(32)});await tap;
+ return {...f,w,dialog,calls,draft:dialog.querySelector('textarea'),apply:dialog.querySelector('[data-apply]'),
+         edit:f.doc.querySelector('#pcEditTools button')};
+}
+
+test('existing Windows text loads only on demand and Apply sends one revision-checked change',async t=>{
+ const {w,dialog,calls,draft,edit,apply,scheduled,input}=await existingField(t);
+ assert.equal(calls.length,0);assert.equal(edit.hidden,false);edit.click();await new Promise(setImmediate);
+ assert.equal(dialog.open,true);assert.equal(draft.value,'Made outside Hub');assert.equal(input.value,'');
+ assert.equal(apply.disabled,true);
+ draft.setRangeText('edited',5,12,'end');draft.dispatchEvent(new w.Event('input'));
+ assert.deepEqual(scheduled,[]);assert.equal(calls.length,1);
+ apply.click();apply.click();await new Promise(setImmediate);
+ assert.equal(calls.length,2);assert.deepEqual(calls[1],{action:'apply',streamId:'session',fieldId:'a'.repeat(32),revision:'b'.repeat(64),text:'Made edited Hub'});
+ assert.equal(dialog.open,false);assert.equal(draft.value,'');assert.equal(w.live.sent,'');
+});
+
+test('Cancel, navigation and changed PC text do not apply a draft or leave stale text open',async t=>{
+ const {w,dialog,calls,draft,edit,apply}=await existingField(t);
+ edit.click();await new Promise(setImmediate);dialog.querySelector('[data-cancel]').click();
+ assert.equal(calls.length,1);assert.equal(draft.value,'');
+ w.rsKb();edit.click();await new Promise(setImmediate);
+ w.api=async()=>({ok:false,error:'The PC text changed'});
+ draft.value='new';draft.dispatchEvent(new w.Event('input'));apply.click();await new Promise(setImmediate);
+ assert.equal(dialog.open,true);assert.equal(draft.value,'new');assert.equal(apply.disabled,true);
+ assert.match(dialog.querySelector('p').textContent,/changed/);
+ w.dispatchEvent(new w.CustomEvent('pcr:page',{detail:{id:'home'}}));
+ assert.equal(dialog.open,false);assert.equal(draft.value,'');
+});
+
+test('cursor controls select PC text without reading it or moving focus to a different field',async t=>{
+ const {w,doc,calls,input}=await existingField(t),keys=[];
+ w.rsQueueRemoteCommand=key=>keys.push(key);
+ for(const button of doc.querySelectorAll('#pcEditTools button:not(:first-child)'))button.click();
+ assert.deepEqual(keys,['key 37','key 39','combo 17,16,37','combo 16,37','combo 16,39','key 46']);
+ assert.equal(calls.length,0);assert.equal(doc.activeElement,input);
+});

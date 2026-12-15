@@ -23,6 +23,105 @@
    panel.classList.toggle('resumeText',visible);
    window.PCRRemoteLayout?.schedule();
   }
+  // Keep Windows selection commands separate from the phone's live text.
+  // Each navigation command ends the old local suffix before the next key.
+  const tools=document.createElement('div');
+  tools.id='pcEditTools';tools.setAttribute('role','group');tools.setAttribute('aria-label','Edit existing PC text');
+  function tool(label,description,action){
+   const button=document.createElement('button');
+   button.type='button';button.textContent=label;button.title=description;button.setAttribute('aria-label',description);
+   button.addEventListener('mousedown',event=>event.preventDefault());
+   button.addEventListener('click',()=>{
+    if(!open()||!connected()||!permitted()||document.hidden||checking||composing)return;
+    action();
+   });
+   tools.append(button);return button;
+  }
+  const editPC=tool('Edit PC text','Edit existing PC text',()=>void editExisting());
+  function navigate(command){
+   if(live.paused)return;
+   void rsQueueRemoteCommand(command);
+   phoneSelection=null;showEditor(false);focusKeyboard();
+  }
+  for(const [label,description,command] of [
+   ['←','Move PC cursor left','key 37'],['→','Move PC cursor right','key 39'],
+   ['Select word','Select the word to the left on PC','combo 17,16,37'],
+   ['⇧←','Extend PC selection left','combo 16,37'],['⇧→','Extend PC selection right','combo 16,39'],
+   ['Del','Delete selection or next character on PC','key 46']
+  ])tool(label,description,()=>navigate(command));
+  panel.append(tools);
+  const dialog=document.createElement('dialog');
+  dialog.id='pcFieldEditor';dialog.setAttribute('aria-labelledby','pcFieldLabel');
+  dialog.innerHTML='<header><strong id="pcFieldLabel">Edit PC text</strong><button type="button" data-select>Select all</button></header>'+
+   '<textarea maxlength="16000" aria-label="Existing PC text" dir="auto" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>'+
+   '<p role="status"></p><footer><button type="button" data-cancel>Cancel</button><button type="button" data-apply>Apply</button></footer>';
+  document.body.append(dialog);
+  const draft=dialog.querySelector('textarea'),status=dialog.querySelector('p'),apply=dialog.querySelector('[data-apply]');
+  let editor=null;
+  const owner=()=>window.PCRAuth?.signedIn&&window.PCRAuth?.mainAdmin===true;
+  function discardEditor(){
+   if(!editor)return;
+   editor.abort.abort();editor=null;
+   draft.value='';status.textContent='';
+   if(dialog.open)dialog.close();
+  }
+  function validEditor(item){
+   return editor===item&&item.screen===rs.m&&connected()&&!document.hidden&&owner()&&permitted();
+  }
+  async function fieldRequest(item,action){
+   const body={action,streamId:item.screen.streamId,fieldId:item.fieldId};
+   if(action==='apply')Object.assign(body,{revision:item.revision,text:draft.value});
+   const data=await api('/api/field-editor',{method:'POST',body:JSON.stringify(body),signal:item.abort.signal});
+   if(!data.ok)throw Error(data.error||'Use the cursor buttons to edit on the PC.');
+   return data;
+  }
+  function updateApply(){
+   apply.disabled=!editor?.revision||draft.readOnly||draft.value===editor.original;
+  }
+  async function editExisting(){
+   if(!owner()||editor||typeBusy||qb||qq.length||rsTypingDirty()||live.paused)return;
+   const item=editor={screen:rs.m,fieldId:lastField?.id,abort:new AbortController()};
+   window.rsTypeClose();
+   draft.value='';draft.readOnly=true;apply.disabled=true;
+   status.textContent='Checking the active PC field…';
+   dialog.querySelector('strong').textContent='Edit PC text';dialog.showModal();
+   try{
+    if(!item.fieldId)item.fieldId=field(await typingRequest(['focuscurrent']),null)?.id;
+    if(!validEditor(item))return;
+    if(!item.fieldId)throw Error('Tap an editable field on the PC or use the cursor and selection buttons.');
+    const result=await fieldRequest(item,'read');
+    if(!validEditor(item))return;
+    if(typeof result.text!=='string'||!result.revision)throw Error('This field cannot be opened.');
+    item.revision=result.revision;item.original=result.text;
+    dialog.querySelector('strong').textContent=({selection:'Edit PC selection',line:'Edit PC line'})[result.scope]||'Edit PC text';
+    draft.value=result.text;draft.readOnly=false;
+    status.textContent='Changes go to the PC when you tap Apply.';
+    draft.focus({preventScroll:true});window.PCRDeviceInput?.focusKeyboard?.(draft);
+   }catch(error){if(editor===item)status.textContent=error.message;}
+   finally{if(editor===item&&!validEditor(item))discardEditor();}
+  }
+  dialog.querySelector('[data-select]').onclick=()=>{draft.focus();draft.select();};
+  dialog.querySelector('[data-cancel]').onclick=()=>{
+   const restore=editor&&validEditor(editor);
+   discardEditor();
+   if(restore)window.rsKb({fieldChecked:true});
+  };
+  dialog.addEventListener('close',()=>{if(!dialog.open)discardEditor();});
+  draft.addEventListener('input',updateApply);
+  apply.onclick=async()=>{
+   const item=editor;
+   if(!item||apply.disabled||!validEditor(item))return;
+   draft.readOnly=true;apply.disabled=true;status.textContent='Applying…';
+   try{
+    await fieldRequest(item,'apply');
+    if(!validEditor(item))return;
+    discardEditor();rsResetTypingContext(false);
+    window.msg?.('PC text updated');
+   }catch(error){
+    if(editor!==item)return;
+    status.textContent=error.message;item.revision=null;draft.readOnly=false;
+   }
+  };
   const badge=document.createElement('span');badge.id='remoteTypingState';badge.className='remoteTypingState';badge.setAttribute('role','status');
   const selectPC=document.createElement('button');
   selectPC.type='button';selectPC.id='selectPCText';selectPC.dataset.remoteKey='select-all';
@@ -32,14 +131,15 @@
    if(!open()||!connected()||!permitted()||checking||live.paused||composing||document.hidden)return;
    // An explicit Windows selection also starts a new local baseline. The next
    // edit replaces that selection without backspacing through earlier text.
-   void rsQueueRemoteCommand('combo 17,65');
-   phoneSelection=null;showEditor(false);focusKeyboard();
+   navigate('combo 17,65');
   });
   document.querySelector('.screenConnectionGroup')?.append(badge,selectPC);
   const permitted=()=> (!window.PCRCanAccess||window.PCRCanAccess('control'))&&(!window.PCRHoldControl||window.PCRHoldControl.can('pc'));
   const connected=()=>rs.on&&!!rs.m&&!screen.classList.contains('hide')&&screen.dataset.pcrParked!=='true';
   const open=()=>!panel.classList.contains('hide')&&!input.readOnly;
   function updateState(){
+   if(editor&&!validEditor(editor))discardEditor();
+   editPC.hidden=!owner();
    const active=open()&&connected()&&permitted()&&!live.paused;
    const state=checking?'waiting':active?'active':'paused';
    const message=!open()||active?'':checking?'Checking the PC field…':
@@ -113,7 +213,8 @@
    const metadata=rs.m,current=++serial,command=position?'focus '+position.x+' '+position.y:'focuscurrent';
    checking=true;updateState();
    // Reopening the same field preserves the phone IME baseline and selection.
-   if(!alreadyClicked&&!open()&&lastField&&liveTyping&&remembered()){
+   const aiming=position&&moveCaret;moveCaret=false;
+   if(!aiming&&!alreadyClicked&&!open()&&lastField&&liveTyping&&remembered()){
     const generation=live.generation;
     let focused;
     try{focused=await typingRequest([command]);}catch{if(current===serial){checking=false;updateState();}return false;}
@@ -145,6 +246,10 @@
    if(window.matchMedia?.('(any-pointer: fine)').matches){document.getElementById('rsc')?.focus({preventScroll:true});return;}
    clearTimeout(pointerCheck);pointerCheck=setTimeout(()=>{pointerCheck=null;void tap(null,true);},100);}
   const nativeKb=window.rsKb,nativeClose=window.rsTypeClose;
+  let moveCaret=false;
+  // A tap while typing is a deliberate caret move, even in the same field.
+  // Capture it before the global pointer handler dismisses the keyboard.
+  window.addEventListener('pointerdown',event=>{moveCaret=open()&&view.contains(event.target);},true);
   if(typeof nativeClose==='function')window.rsTypeClose=function(...args){
    if(open()){
     cancelTap();
@@ -178,16 +283,16 @@
    if(pendingResume)cancelTap();
    lastField=null;phoneSelection=null;away=false;showEditor(false);
   });
-  function leave(){cancelTap();away=true;}
+  function leave(){discardEditor();cancelTap();away=true;}
   window.addEventListener('pcr:page',event=>{if(event.detail?.id!=='rs')leave();});
   window.addEventListener('pcr:auth',()=>{
-   cancelTap();
+   discardEditor();cancelTap();updateState();
    if(!window.PCRAuth?.signedIn){
     if(open())window.rsTypeClose();
     rsResetTypingContext(false);
    }
   });
-  window.addEventListener('pcr:hold-release',cancelTap);
+  window.addEventListener('pcr:hold-release',()=>{cancelTap();if(!permitted())discardEditor();});
   document.addEventListener('visibilitychange',()=>{
    if(document.hidden)leave();
    else if(open()&&live.paused&&input.value){showEditor(true);void resumeKeyboard();}

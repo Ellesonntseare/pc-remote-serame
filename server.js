@@ -164,6 +164,18 @@ async function jsonBody(req, max=4096) {
   for await (const b of req) { size += b.length; if(size > max) throw new Error('Request too large'); parts.push(b); }
   try { return JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch { throw new Error('Invalid JSON'); }
 }
+function editWindowsField(payload,signal){
+  const exe=path.join(ROOT,'RemoteAgent','bin','RemoteAgent.exe');
+  return new Promise((resolve,reject)=>{
+    const child=execFile(exe,['--field-editor'],{cwd:ROOT,windowsHide:true,timeout:6500,signal,maxBuffer:160000},
+      (error,out)=>{
+        if(error)return reject(Error('Field unavailable'));
+        try{resolve(JSON.parse(out));}catch{reject(Error('No field response'));}
+      });
+    child.stdin?.on('error',()=>{});
+    child.stdin?.end(JSON.stringify(payload));
+  });
+}
 function validInput(c) {
   if(typeof c !== 'string' || c.length > 90000) return false;
   const [verb, ...rest] = c.split(' '), v=rest.join(' ');
@@ -271,6 +283,7 @@ function createApp(options={}) {
   let selectedMonitor=null;
   const readMonitors=options.monitorCatalog||(()=>require('./monitor-catalog').monitorCatalog(ROOT));
   let agent=null, agentPreset=null, agentMeta=null, agentBuffer=new ScreenPacketReader(MAX_PACKET), agentReady=false;
+  let editingField=false;
   const record=(ip,text,preview,token)=>{if(text==='Copied text to PC'&&typeof preview==='string')clipboardEcho={text:preview,at:Date.now()};activity.unshift({t:Date.now(),ip,text,...typeof preview==='string'&&{preview:preview.slice(0,2000)}});activity.length=Math.min(20,activity.length);const scope=token?(workspaceScope(token)||(sessions.get(token)?.role==='guest'?'owner':null)):'owner';if(scope)try{accountData.record(scope,{label:text,device:sessions.get(token)?.deviceName||sessions.get(token)?.device||'PC host',type:/Copied text|clipboard/i.test(text)?'clipboard':/screen/i.test(text)?'screen':/privacy/i.test(text)?'privacy':/signed|paired|session/i.test(text)?'session':'activity',action:/Copied text/i.test(text)?'clipboard.copied':'activity.recorded',...typeof preview==='string'&&{text:preview}});}catch{console.error('Account activity could not be saved.');}};
   const cookie=(req,name=COOKIE_NAME)=>{
     const raw=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='));
@@ -932,6 +945,32 @@ function createApp(options={}) {
         record(ip,'Remote screen opened',undefined,token);console.log(`[Sharing screen with ${ip}. Close host window to stop.]`);
         res.on('close',()=>{expiry();viewers.delete(v);updateVideoDemand();if(!viewers.size)endAgent();});
         return;
+      }
+      if(req.method==='POST'&&pathname==='/api/field-editor'){
+        const allowed=()=>requiresHeader(req)&&auth(req)===token&&mainAdmin(token)&&enabled&&permits(token,'screen')&&permits(token,'control');
+        if(!allowed())return respond(res,403,{error:'Only the PC owner can edit a field.'});
+        const b=await jsonBody(req,100000);
+        if(!b||!['read','apply'].includes(b.action)||typeof b.fieldId!=='string'||!/^[a-f0-9]{32}$/.test(b.fieldId)||
+           (b.action==='apply'&&(typeof b.revision!=='string'||!/^[a-f0-9]{64}$/.test(b.revision)||
+            typeof b.text!=='string'||b.text.length>16000||b.text.includes('\0')||!b.text.isWellFormed())))
+          return respond(res,400,{error:'Invalid field edit.'});
+        const viewer=Array.from(viewers).find(v=>v.token===token&&v.streamId===b.streamId);
+        if(!viewer||!agentReady||!allowed())return respond(res,409,{error:'Reconnect to Remote Screen first.'});
+        if(editingField)return respond(res,409,{error:'Another edit is in progress.'});
+        editingField=true;
+        const controller=new AbortController(),cancel=()=>controller.abort();
+        res.once('close',cancel);viewer.res.once('close',cancel);
+        try{
+          const payload={action:b.action,fieldId:b.fieldId,...b.action==='apply'&&{revision:b.revision,text:b.text}};
+          const result=await (options.fieldEditor||editWindowsField)(payload,controller.signal);
+          if(controller.signal.aborted||!viewers.has(viewer)||!allowed())return respond(res,403,{error:'Session ended.'});
+          if(!result.ok)return respond(res,409,{error:result.error||'Check the field on the PC.'});
+          if(b.action==='apply')return respond(res,200,{ok:true});
+          if(typeof result.text!=='string'||result.text.length>16000||!/^[a-f0-9]{64}$/.test(result.revision)||
+             !['field','line','selection'].includes(result.scope))throw Error();
+          return respond(res,200,{ok:true,text:result.text,revision:result.revision,scope:result.scope});
+        }catch{return respond(res,503,{error:'PC editor unavailable. Use the cursor and selection buttons.'});}
+        finally{editingField=false;viewer.res.off('close',cancel);res.off('close',cancel);}
       }
       if(req.method==='POST'&&pathname==='/api/input'){
         if(!requiresHeader(req))return respond(res,403,{error:'Remote input disabled'});
